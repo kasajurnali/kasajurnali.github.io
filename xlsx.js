@@ -1,4 +1,4 @@
-/* Yachting Jurnal — Excel (.xlsx) writing and reading for the iPhone app (the computer program does the same in Go,
+/* Yachting Master — Excel (.xlsx) writing and reading for the iPhone app (the computer program does the same in Go,
    app/excel.go; both produce the same workbook). Works in a page and in the app's service worker:
    no DOM, no outside library. Writing stores the parts uncompressed; reading also understands compressed files. */
 "use strict";
@@ -126,7 +126,7 @@
   const STIL = { "": 0, kalin: 1, para: 2, tarih: 3, basliksatir: 4, parakalin: 5, baslik: 6, etiket: 7, metin: 8, donem: 9, kalinzemin: 10, paragelen: 11, kalan: 12, basliksatirsag: 13, sayi: 14, sayikalin: 15, fistarih: 16, fispara: 17 };
   const kac = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
   // the service worker has no hesap.js: the symbols of PARA_TABLO (hesap.js) here too
-  const SEMBOL = { EUR: { sym: "€", ond: 2 }, USD: { sym: "$", ond: 2 }, GBP: { sym: "£", ond: 2 }, TRY: { sym: "₺", ond: 2 }, CHF: { sym: "CHF", ond: 2 }, AUD: { sym: "A$", ond: 2 }, AED: { sym: "AED", ond: 2 } };
+  const SEMBOL = { EUR: { sym: "€", ond: 2 }, USD: { sym: "$", ond: 2 }, GBP: { sym: "£", ond: 2 }, TRY: { sym: "₺", ond: 2 }, CHF: { sym: "CHF", ond: 2 }, AUD: { sym: "A$", ond: 2 }, AED: { sym: "AED", ond: 2 }, RUB: { sym: "₽", ond: 2 } };
   // amount format of the book's currency (same as paraBicimi in app/para.go)
   function paraBicimi(dil, para) {
     const C = (g.KJ && g.KJ.CUR) || SEMBOL, p = C[para] || C.TRY;
@@ -135,10 +135,10 @@
     return poz + ";[Red]\\-" + poz + ";" + q("");
   }
   function stiller(dil, para) {
-    const LCID = { fr: "40C", it: "410", es: "C0A", de: "407", el: "408" };   // month names of the other languages (as excel.go)
+    const LCID = { fr: "40C", it: "410", es: "C0A", de: "407", el: "408", ru: "419", ar: "3801" };   // month names of the other languages (as excel.go)
     const f = dil === "en"
       ? { PARA: paraBicimi(dil, para), TARIH: "dd\\/mm\\/yyyy", AY: "[$-809]mmmm\\ yyyy" }
-      : { PARA: paraBicimi(dil, para), TARIH: LCID[dil] && dil !== "de" ? "dd\\/mm\\/yyyy" : "dd\\.mm\\.yyyy", AY: "[$-" + (LCID[dil] || "41F") + "]mmmm\\ yyyy" };
+      : { PARA: paraBicimi(dil, para), TARIH: LCID[dil] && dil !== "de" && dil !== "ru" ? "dd\\/mm\\/yyyy" : "dd\\.mm\\.yyyy", AY: "[$-" + (LCID[dil] || "41F") + "]mmmm\\ yyyy" };
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\n' +
       '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + f.PARA + '"/><numFmt numFmtId="165" formatCode="' + f.TARIH + '"/><numFmt numFmtId="166" formatCode="' + f.AY + '"/></numFmts>\n' +
       '<fonts count="7">\n<font><sz val="10"/><name val="Calibri"/><family val="2"/></font>\n<font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font>\n<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>\n<font><b/><sz val="16"/><color rgb="FF0E2740"/><name val="Calibri"/><family val="2"/></font>\n<font><sz val="9"/><color rgb="FF5A6B7A"/><name val="Calibri"/><family val="2"/></font>\n<font><sz val="10"/><color rgb="FF1E7349"/><name val="Calibri"/><family val="2"/></font>\n<font><b/><sz val="12"/><color rgb="FF0E2740"/><name val="Calibri"/><family val="2"/></font>\n</fonts>\n' +
@@ -155,11 +155,11 @@
     return [c - 1, +m[2]];
   }
   const sayi = v => { if (!isFinite(v)) throw new Error("geçersiz sayı"); return String(v); };
-  function sayfaXML(s, cizim) {
+  function sayfaXML(s, cizim, rtl) {
     const yuk = new Map(); for (const x of s.satirYuk || []) if (x && x.satir >= 1 && x.pt > 0 && x.pt <= 409) yuk.set(+x.satir, +x.pt);
     const satir = new Map();
     for (const h of s.hucreler || []) { const [c, r] = konum(h.r); if (!satir.has(r)) satir.set(r, []); satir.get(r).push([c, h]); }
-    let b = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">';
+    let b = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"' + (rtl ? ' rightToLeft="1"' : "") + ">";
     if (s.dondur > 1) b += '<pane ySplit="' + (s.dondur - 1) + '" topLeftCell="A' + s.dondur + '" activePane="bottomLeft" state="frozen"/>';
     b += '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>';
     if ((s.sutunlar || []).length) b += "<cols>" + s.sutunlar.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"' + (w > 0 ? "" : ' hidden="1"') + '/>').join("") + "</cols>";
@@ -230,7 +230,7 @@
       const n = i + 1;
       const cz = cizimYap(s, n, cts);
       if (cz) for (const x of cz) IK.push(x);
-      P.push(["xl/worksheets/sheet" + n + ".xml", sayfaXML(s, !!cz)]);
+      P.push(["xl/worksheets/sheet" + n + ".xml", sayfaXML(s, !!cz, dil === "ar")]);
       ct += '<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
       wb += '<sheet name="' + kac(sayfaAdi(s.ad, kul)) + '" sheetId="' + n + '" r:id="rId' + n + '"/>';
       rels += '<Relationship Id="rId' + n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + n + '.xml"/>';
@@ -239,8 +239,8 @@
     rels += '<Relationship Id="rId' + (sayfalar.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
     const hepsi = [["[Content_Types].xml", ct], ...P,
       ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>'],
-      ["docProps/core.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Yachting Jurnal</dc:title><dc:creator>Yachting Jurnal</dc:creator>' + isaretXML(dil) + '</cp:coreProperties>'],
-      ["docProps/app.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Yachting Jurnal</Application></Properties>'],
+      ["docProps/core.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Yachting Master</dc:title><dc:creator>Yachting Master</dc:creator>' + isaretXML(dil) + '</cp:coreProperties>'],
+      ["docProps/app.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Yachting Master</Application></Properties>'],
       ["xl/workbook.xml", wb], ["xl/_rels/workbook.xml.rels", rels], ["xl/styles.xml", stiller(dil, para)]];
     return zipYaz(hepsi.map(([a, s]) => [a, utf8(s)]).concat(IK.map(([a, v]) => [a, typeof v === "string" ? utf8(v) : v])));
   }

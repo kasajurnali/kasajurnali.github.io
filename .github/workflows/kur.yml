@@ -1,4 +1,4 @@
-# TCMB exchange rates for the Yachting Jurnal iPhone app (kur.json). TCMB publishes around 15:30 Turkish time.
+# TCMB exchange rates for the Yachting Master iPhone app (kur.json). TCMB publishes around 15:30 Turkish time.
 name: TCMB kurlari
 on:
   schedule:

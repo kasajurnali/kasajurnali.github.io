@@ -1,4 +1,4 @@
-/* Yachting Jurnal — "Fişi oku (otomatik doldur)": reads a receipt photo ON THIS DEVICE and writes SUGGESTIONS into the entry form.
+/* Yachting Master — "Fişi oku (otomatik doldur)": reads a receipt photo ON THIS DEVICE and writes SUGGESTIONS into the entry form.
    Engine: Tesseract.js 5.1.1 (Apache-2.0), its WebAssembly core and the Turkish + English language data, all as local files in
    ocr/ (no CDN, nothing is sent anywhere: the photo never leaves the device). The engine is loaded only when the user taps the
    button (the service worker keeps the files in their own cache "ocr-model-1", see sw.js), so people who never read a receipt
@@ -60,6 +60,8 @@
     } catch (err) { /* ignore */ }
   }
   // touching a suggested field removes its mark
+  const tarihDokundu = e => { const el = e.target; if (el && el.id === "f_date" && el.dataset) delete el.dataset.varsayilan; };
+  document.addEventListener("input", tarihDokundu); document.addEventListener("change", tarihDokundu);
   document.addEventListener("input", e => { const el = e.target; if (el && el.classList && el.classList.contains("ocr-oneri")) el.classList.remove("ocr-oneri"); });
   document.addEventListener("change", e => { const el = e.target; if (el && el.classList && el.classList.contains("ocr-oneri")) el.classList.remove("ocr-oneri"); });
 
@@ -92,6 +94,10 @@
   }
   // WebAssembly SIMD present? (the engine core needs it: iOS 16.4+, current Chrome). A tiny module that uses a SIMD instruction.
   const simdVar = () => { try { return !!g.WebAssembly && WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
+  // Can the page COMPILE WebAssembly at all? A page policy without 'wasm-unsafe-eval' refuses it at once (QA Q-2): the check takes milliseconds,
+  // so the user is told "not available on this device" instead of waiting for the 50 s time limit. Same tiny SIMD module as above.
+  const SIMD_MODUL = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+  async function wasmDerlenir() { try { await g.WebAssembly.compile(SIMD_MODUL); return true; } catch (e) { return false; } }
   const ZAMAN_ASIMI = 50000;
   // The reading never waits for ever (CT-O11): if the engine cannot start (a page policy that forbids WebAssembly, an old device) or hangs,
   // after the time limit the worker is closed and the caller shows "could not be read" and unlocks the button.
@@ -149,7 +155,9 @@
     }
     // The one exception to "a filled field is not overwritten": the date box shows TODAY by default, so today's date counts as empty.
     const fd = $("f_date");
-    if (fd && r.tarih && (fd.value === "" || fd.value === bugunISO() || eskiOneri(fd))) { fd.value = r.tarih; kaydet("tarih", "f_date", t("Tarih")); }
+    // The same goes for the default of a PAST period screen (the 1st of that month, QA Q-1): data-varsayilan holds it until the user touches the box.
+    const dokunulmadi = fd && (fd.value === "" || fd.value === bugunISO() || eskiOneri(fd) || (fd.dataset && fd.dataset.varsayilan === fd.value));
+    if (fd && r.tarih && dokunulmadi) { fd.value = r.tarih; kaydet("tarih", "f_date", t("Tarih")); }
     const fv = $("f_vendor");
     if (fv && r.isletme && doldurabilir(fv)) { fv.value = r.isletme; kaydet("isletme", "f_vendor", t("İşyeri")); }
     const fcat = $("f_cat");
@@ -174,14 +182,16 @@
     if (K.ozellikIste && !K.ozellikIste("fis_okuma", t("Fişi oku (otomatik doldur)"))) return;
     if (!ctx || !ctx.blob) return;
     if (!simdVar()) { durum(satir(t("Bu cihaz fiş okumayı desteklemiyor. Formu elle doldurabilirsiniz."))); return; }
+    // the busy flag is set BEFORE the first await (CT-K4-2): a double tap during the wasm check must not start two readings; every early return releases it
+    calisiyor = true;
+    if (!(await wasmDerlenir())) { calisiyor = false; durum(satir(t("Bu cihazda fiş okuma kullanılamıyor. Formu elle doldurabilirsiniz."), "uyari")); return; }
     // First use on the phone downloads the engine (all five files must be in the cache; a half download asks again). The Windows
     // program has the files inside itself: nothing is downloaded, nothing is asked (CT-O5).
     if (metaOrtam() === "web") {
       let tam = false;
       try { const c = await caches.open(ONBELLEK); tam = (await Promise.all(DOSYALAR.map(f => c.match(BASE + f)))).every(Boolean); } catch (e) { /* no cache API: ask */ }
-      if (!tam && !g.confirm(t("Okuma motoru ilk kullanımda cihaza indirilir (yaklaşık {mb} MB, bir kez). Fotoğrafınız cihazdan çıkmaz. Devam edilsin mi?", { mb: MODEL_MB }))) return;
+      if (!tam && !g.confirm(t("Okuma motoru ilk kullanımda cihaza indirilir (yaklaşık {mb} MB, bir kez). Fotoğrafınız cihazdan çıkmaz. Devam edilsin mi?", { mb: MODEL_MB }))) { calisiyor = false; return; }
     }
-    calisiyor = true;
     const formEl = $("form");                                   // the form this reading belongs to (CT-O8)
     const btn = $("ocrBtn"); if (btn) btn.disabled = true;
     const kap = document.createElement("div"), yazi = satir(t("Okuma motoru hazırlanıyor…")), bar = document.createElement("progress");
@@ -208,12 +218,16 @@
         const ad = (r.adaylar && r.adaylar.length ? r.adaylar : [r.tutarKurus]).slice(0, 3).map(k => A.kurusMetni(k, ayrac)).join(" / ");
         sonuc.appendChild(satir(t("Okunan tutar emin değil ({tutar}); forma yazılmadı. Tutarı fişe bakarak elle yazın.", { tutar: ad }), "uyari"));
       }
+      if (r.harf && !r.iade && !emin) sonuc.appendChild(satir(t("Tutarda O harfi 0 rakamı sayıldı; bu yüzden tutar yazılmadı. Fişe bakarak doğrulayın."), "uyari"));
       if (emin && !r.iade && $("f_amount") && $("f_amount").classList.contains("ocr-oneri")) {
         sonuc.appendChild(satir(t("Okunan tutar: {tutar}", { tutar: A.kurusMetni(r.tutarKurus, ayrac) + (r.para && r.para !== K.paraKodu() && sonOneri && sonOneri.yabanciPara ? " " + r.para : "") })));
         if (sonOneri && sonOneri.yabanciPara)
           sonuc.appendChild(satir(t("Fişte {para} görünüyor, defterin para birimi {defter}. Tutar {para} olarak yazıldı ve para birimi kutusu {para} yapıldı. Kur kutusunu kontrol edin; fiş tarihindeki kuru yazın.", { para: r.para, defter: K.paraKodu() }), "uyari"));
       } else if (!r.bos && r.para && (r.guven.para || 0) >= 0.6 && K.PARALAR.includes(r.para) && r.para !== K.paraKodu())
         sonuc.appendChild(satir(t("Fişte {para} görünüyor, defterin para birimi {defter}. Para birimi kutusunu ve kuru kendiniz ayarlayın.", { para: r.para, defter: K.paraKodu() }), "uyari"));
+      // No date was read, and the date box still holds the form's own default (not today: a past period's 1st): say so, the user must check it
+      { const fd = $("f_date"); if (!r.bos && !r.tarih && fd && fd.value && fd.dataset && fd.dataset.varsayilan === fd.value && fd.value !== bugunISO())
+        sonuc.appendChild(satir(t("Fişte tarih okunamadı; tarih kutusunda formun varsayılanı ({tarih}) duruyor. Tarihi kontrol edin.", { tarih: fd.value.split("-").reverse().join(".") }), "uyari")); }
       if (r.tarih && r.tarihBelirsiz && $("f_date") && $("f_date").classList.contains("ocr-oneri"))
         sonuc.appendChild(satir(t("Tarih gün.ay sırasıyla okundu ({tarih}); gün ile ay ters olabilir, kontrol edin.", { tarih: r.tarih.split("-").reverse().join(".") }), "uyari"));
       const ol = olcumMetni(); if (ol) sonuc.appendChild(satir(ol));
@@ -231,5 +245,5 @@
     }
   }
 
-  g.KJOcr = { dugmeHTML, baslat, kaydedildi, ONBELLEK, DOSYALAR, olcumMetni, hazirla, BASE };
+  g.KJOcr = { dugmeHTML, baslat, forma, kaydedildi, ONBELLEK, DOSYALAR, olcumMetni, hazirla, BASE };
 })(typeof window !== "undefined" ? window : globalThis);

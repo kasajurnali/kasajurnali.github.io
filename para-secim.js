@@ -1,4 +1,4 @@
-/* Yachting Jurnal — choosing the book's currency on first use (a new, empty book).
+/* Yachting Master — choosing the book's currency on first use (a new, empty book).
    KJ.paraOneri({dil, bolge, saatDilimi}) → "EUR" | "GBP" | "USD" | "TRY" | "CHF" | "AUD" | "AED" | "" ("" = no suggestion: the user chooses).
    Order: the region (country) → the language (only when there is no region) → the time zone. Only the currencies of KJ.PARALAR are suggested.
    KJ.paraSecimGerekli(ayarlar, kayitlar) → true only for an EMPTY book whose currency was never chosen: no entries, no `paraSecildi`, no `para`,

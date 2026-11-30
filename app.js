@@ -1,4 +1,4 @@
-/* Yachting Jurnal — window logic. On the computer everything is saved through the local program; on the iPhone
+/* Yachting Master — window logic. On the computer everything is saved through the local program; on the iPhone
    through the app's own storage (sw.js + yerel.js). Google Drive synchronisation is in senk.js. */
 "use strict";
 (function () {
@@ -7,6 +7,8 @@
   const meta = n => (document.querySelector('meta[name="' + n + '"]') || {}).content || "";
   const TOKEN = meta("kj-token"), SURUM = meta("kj-surum"), META_DIL = meta("kj-dil");
   const WEB = meta("kj-ortam") === "web";       // the iPhone app (installed from the web page) instead of the Windows program
+  // store mode (magaza.js): the Google Play build (Android TWA) shows no prices, no "buy" buttons, no Paddle links; web/PWA and Windows are unchanged
+  const MAGAZA = () => !!(WEB && K.magaza && K.magaza.modu());
   const $ = s => document.querySelector(s);
   const toNum = v => K.toNumKutu(v);             // the text in a number box is in the chosen language's format (a rate "1,085" is 1.085, "1.085" is 1085)
   // the book's currency: chosen once; amounts are never converted, so it is locked while the book has entries
@@ -15,13 +17,14 @@
   const senkBelirsiz = () => !!window.KJSenk && !S.senk;
   const paraEk = () => ({ silinenKayitlar: S.silinenKayitlar, silinenler: S.silinenler, senkBelirsiz: senkBelirsiz() });
   const paraSifirlaGerek = () => S.mode === "live" && !!K.paraSifirlaUygun && paraKilitli() && K.paraSifirlaUygun(S.set, S.items, paraEk());
-  const paraSecHTML = id => { const kilit = paraKilitli(), pb = !kilit && K.paraSecimGerekli && K.paraSecimGerekli(S.set, S.items, paraEk()) ? (K.sonPara() || K.paraOneriTarayici(K.lang) || K.paraKodu()) : K.paraKodu(); return '<div class="field parafield"><label for="' + id + '">' + esc(t("Defter para birimi")) + '</label><select id="' + id + '"' + (kilit ? " disabled" : "") + '>' + K.PARALAR.map(c => '<option value="' + c + '"' + (c === pb ? " selected" : "") + '>' + esc(c + " · " + K.curName(c)) + '</option>').join("") + '</select><span class="help">' + esc(kilit ? t("Defterde kayıt var: para birimi değiştirilemez, çünkü tutarlar çevrilmez. Başka para biriminde defter için yeni tekne açın.") : t("Bütün tutarlar bu para biriminde tutulur. İlk kayıttan sonra değiştirilemez.")) + '</span>' + (kilit ? '<button type="button" class="btn sm" data-yeni-tekne style="margin-top:8px">' + esc(t("Yeni tekne aç")) + '</button>' + (paraSifirlaGerek() ? '<button type="button" class="linkbtn" data-para-sifirla style="margin-top:6px;align-self:flex-start;text-align:left">' + esc(t("Defteri sıfırla ve para birimini değiştir")) + '</button>' : "") : "") + '</div>'; };
+  const paraSecHTML = id => { const kilit = paraKilitli(), pb = !kilit && K.paraSecimGerekli && K.paraSecimGerekli(S.set, S.items, paraEk()) ? (K.sonPara() || K.paraOneriTarayici(K.lang) || K.paraKodu()) : K.paraKodu(); return '<div class="field parafield"><label for="' + id + '">' + esc(t("Defter para birimi")) + '</label><select id="' + id + '"' + (kilit ? " disabled" : "") + '>' + K.PARALAR.map(c => '<option value="' + c + '"' + (c === pb ? " selected" : "") + '>' + esc(c + " · " + K.curName(c)) + '</option>').join("") + '</select><span class="help">' + esc(kilit ? t("Defterde kayıt var: para birimi değiştirilemez, çünkü tutarlar çevrilmez. Başka para biriminde defter için yeni tekne açın.") : t("Bütün tutarlar bu para biriminde tutulur. İlk kayıttan sonra değiştirilemez.")) + '</span>' + (kilit ? '<button type="button" class="btn sm" data-yeni-tekne style="margin-top:8px">' + esc(t("Yeni tekne aç")) + '</button>' + (paraSifirlaGerek() ? '<button type="button" class="linkbtn" data-para-sifirla style="margin-top:6px;align-self:flex-start;text-align:start">' + esc(t("Defteri sıfırla ve para birimini değiştir")) + '</button>' : "") : "") + '</div>'; };
   const paraOku = id => { const el = $("#" + id); return el && !el.disabled && K.CUR[el.value] && !paraKilitli() ? el.value : (S.set.para || "TRY"); };
   // first use: an empty book whose currency was never chosen asks for it (para-secim.js); the choice is kept as "para" + "paraSecildi" (with the usual setting stamps)
   const paraKartGerek = () => S.mode === "live" && !!K.paraSecimGerekli && K.paraSecimGerekli(S.set, S.items, paraEk());
   function paraKartDenetle() {
     if (S.paraKartAtla) { if (S.tab === "hesap") return; S.paraKartAtla = false; }   // the user went to switch synchronisation on: the card waits while that page is open
-    if (!paraKartGerek() || modalOpen() || S.terms || kilitli() || needTerms()) return;
+    if (!paraKartGerek() || modalOpen() || S.terms || kilitli() || needTerms() || S.anasayfa) return;   // not over the home page (anasayfa.js): it comes after sign-in, as before
+    if (senkBelirsiz()) return;   // N-3: sign-in state not known yet (the sign-in page may be about to open): the card waits
     const oneri = K.sonPara() || K.paraOneriTarayici(K.lang);
     $("#sheetHost").innerHTML = K.paraKartHTML({ oneri, secili: oneri, esitleme: !!window.KJSenk && (!S.senk || S.senk.hazir !== false) });
     setTimeout(() => { const r = document.querySelector('#paraKart input[name="paraSec"]:checked') || document.querySelector('#paraKart input[name="paraSec"]'); if (r) r.focus(); }, 30);
@@ -86,7 +89,7 @@
   const dilSec = () => K.dilGecerli(S.set.lang) || K.dilGecerli(META_DIL) || [navigator.language, ...(navigator.languages || [])].map(K.dilBul).find(Boolean) || "en";
   function applyLang() {
     const l = K.setLang(dilSec());
-    document.documentElement.lang = l;
+    document.documentElement.lang = l; document.documentElement.dir = K.dir || "ltr";   // Arabic reads right to left
     document.querySelectorAll("[data-t]").forEach(el => { if (el.dataset.src == null) el.dataset.src = el.textContent.trim(); el.textContent = t(el.dataset.src); });
     document.querySelectorAll("[data-t-title]").forEach(el => { el.title = t(el.dataset.tTitle); });
     document.querySelectorAll("[data-t-aria]").forEach(el => { el.setAttribute("aria-label", t(el.dataset.tAria)); });
@@ -94,7 +97,6 @@
     document.querySelectorAll(".langsw select").forEach(s => { s.value = l; });
     renderFoot();
     if (S.kur) kurCiz();
-    muzikDugme();
   }
   async function setLanguage(l) {
     if (!K.dilGecerli(l) || (l === K.lang && S.set.lang === l)) return;
@@ -117,12 +119,13 @@
   // The other language's decimal mark ("." in a box that uses ",", "," in the English one) typed at the end of a box that has no
   // decimal mark yet is taken as the decimal mark: "12.50" is 12,50, not 1.250 (a 100x error). In a box with at most 2 decimals
   // (money, litres), a third digit after 1-3 digits ("1.250") means it was a thousands separator after all and the digits are
-  // grouped. A box with more decimals (the rate, 4) never does that: "1.085" is 1,085 and "38.1234" is 38,1234. A leading
+  // grouped. A box with more decimals (the rate, K.KUR_ONDALIK = 8) never does that: "1.085" is 1,085 and "38.1234" is 38,1234. A leading
   // zero ("0.250") is never thousands. Pasted text follows the same rules in K.toNumInput(text, max).
   function fmtNumBox(el, ev) {
     const { g, d } = SEP(), max = +(el.dataset.dec || 2), alt = d === "," ? "." : ",";
+    if (/[\u0660-\u0669\u06f0-\u06f9\u066b\u066c]/.test(el.value)) { const c0 = el.selectionStart; el.value = K.rakamLatin(el.value); if (c0 != null) el.setSelectionRange(c0, c0); }   // an Arabic keyboard's digits are read as 0-9
     let v = el.value, caret = el.selectionStart == null ? v.length : el.selectionStart;
-    const yazilan = ev && typeof ev.data === "string" ? ev.data : "";
+    const yazilan = ev && typeof ev.data === "string" ? K.rakamLatin(ev.data) : "";
     if (yazilan === d || !v.includes(d)) el._nokta = false;
     if (max > 0 && ev && caret === v.length) {
       if (yazilan === alt && !v.slice(0, -1).includes(d)) {
@@ -163,8 +166,11 @@
     const o = Object.assign({}, opt);
     if (opt.json !== undefined) { o.body = JSON.stringify(opt.json); o.headers = Object.assign({ "Content-Type": "application/json" }, opt.headers || {}); delete o.json; }
     let r;
-    try { r = await ham(path, o); }
-    catch (e) { S.offline = true; updSave(); throw new Error(WEB ? t("Uygulamanın kayıtlarına ulaşılamadı. Uygulamayı kapatıp yeniden açın.") : t("Program arka planda kapanmış. Bu pencereyi kapatıp Yachting Jurnal’i masaüstünden yeniden açın.")); }
+    try { r = WEB && window.KJ_SWDENETIM ? await KJ_SWDENETIM.getir({ fetch: ham, sw: navigator.serviceWorker, guncelle: () => S.swReg && S.swReg.update() }, path, o) : await ham(path, o); }
+    catch (e) {
+      // H1: the request would have left the phone's own storage (405 from the real site, or no service worker yet): a plain message, not "Hata 405"
+      if (e && e.swSorun) throw new Error(t("Kayıt şu an tamamlanamadı. Birkaç saniye sonra tekrar deneyin; kayıtlarınız bozulmaz."));
+      S.offline = true; updSave(); throw new Error(WEB ? t("Uygulamanın kayıtlarına ulaşılamadı. Uygulamayı kapatıp yeniden açın.") : t("Program arka planda kapanmış. Bu pencereyi kapatıp Yachting Master’ı masaüstünden yeniden açın.")); }
     if (S.offline) { S.offline = false; updSave(); }
     if (r.status === 204) return null;
     if (opt.raw && r.ok) return r;
@@ -238,7 +244,7 @@
   }
   function renderKasa() {
     $("#bookName").textContent = S.set.name || t("Günlük harcama ve kasa takibi");
-    document.title = S.set.name ? "Yachting Jurnal · " + S.set.name : "Yachting Jurnal";
+    document.title = S.set.name ? "Yachting Master · " + S.set.name : "Yachting Master";
     const k = kasaFor(S.period || curYM()), oz = ozetFor(S.period || curYM());
     const first = S.period === "all";
     const isLatest = S.period === "all" || S.period >= (monthRange()[0] || curYM());
@@ -257,12 +263,16 @@
     if (S.tab === "io") S.tab = "ayar";
     document.body.classList.toggle("sade", !(S.tab === "list" || S.tab === "sum" || S.tab === "fisler"));
     const sb = $("#sayfaBas"); if (sb) sb.textContent = SAYFA_ADI()[S.tab] || "";
-    const giris = kilitli();
+    const ah = !!(S.anasayfa && K.anasayfa && S.mode === "live");   // home page (anasayfa.js): the view before signing in, or from the menu
+    const ahOnce = ah && !S.anasayfa.girisli;   // before signing in: the page is the whole screen; from the menu (signed in) the app header stays
+    const giris = kilitli() || ahOnce;
     document.body.classList.toggle("girisli", giris);
-    $("#fab").hidden = !(S.mode === "live" && !giris && (S.tab === "list" || S.tab === "sum"));
+    document.body.classList.toggle("anasayfali", ahOnce);
+    $("#fab").hidden = !(S.mode === "live" && !giris && !ah && (S.tab === "list" || S.tab === "sum"));
     let h = "";
     if (S.mode === "error") h = '<div class="note err"><span><b>' + esc(t("Kayıtlar açılamadı")) + '</b>' + esc(S.bootErr || "") + '</span></div>';
     else if (S.mode === "loading") h = '<div class="loading">' + esc(t("Jurnal açılıyor…")) + '</div>';
+    else if (ah) h = anasayfaHTML();
     else if (giris) h = girisGerekli() ? girisHTML() : erisimHTML();
     else if (S.mode === "live" && window.KJSenk && S._senkKur && !S.senk && !S.terms) h = '<div class="loading">' + esc(t("Jurnal açılıyor…")) + '</div>';
     else h = banners() + (S.tab === "ana" ? viewAna() : S.tab === "hesabim" ? viewHesabim() : S.tab === "fisler" ? viewFisler() : S.tab === "list" ? viewList() : S.tab === "sum" ? viewSum() : S.tab === "rapor" ? viewRapor() : S.tab === "yonetim" ? viewYonetim() : S.tab === "hesaplar" ? viewHesaplar() : (S.tab === "tekneler" || S.tab === "sirket") && window.KJ_FILO ? KJ_FILO.view(S.tab) : viewIO(S.tab));
@@ -276,12 +286,12 @@
   }
   function banners() {
     let h = "";
-    if (WEB && S.yeniSurum) h += '<div class="note"><span><b>' + esc(t("Yeni sürüm hazır")) + '</b>' + esc(t("Yachting Jurnal’in yeni sürümü indirildi. Kayıtlarınız olduğu gibi kalır.")) + '</span><span class="btns"><button class="btn sm pri" id="swGuncelle">' + esc(t("Şimdi güncelle")) + '</button></span></div>';
-    if (!WEB && S.guncel && S.guncel.yeni && !S.guncelSonra) h += '<div class="note"><span><b>' + esc(t("Yeni sürüm: Yachting Jurnal {surum}", { surum: S.guncel.yeni.surum })) + '</b>' + esc((S.guncel.yeni.notlar && (S.guncel.yeni.notlar[K.lang] || (K.lang !== "tr" && S.guncel.yeni.notlar.en) || S.guncel.yeni.notlar.tr)) || t("Kayıtlarınıza dokunulmadan güncellenir.")) + '</span><span class="btns"><button class="btn sm" id="guncelSonra">' + esc(t("Sonra")) + '</button><button class="btn sm pri" id="guncelAc">' + esc(t("Güncelle")) + '</button></span></div>';
+    if (WEB && S.yeniSurum) h += '<div class="note"><span><b>' + esc(t("Yeni sürüm hazır")) + '</b>' + esc(t("Yachting Master’ın yeni sürümü indirildi. Kayıtlarınız olduğu gibi kalır.")) + '</span><span class="btns"><button class="btn sm pri" id="swGuncelle">' + esc(t("Şimdi güncelle")) + '</button></span></div>';
+    if (!WEB && S.guncel && S.guncel.yeni && !S.guncelSonra) h += '<div class="note"><span><b>' + esc(t("Yeni sürüm: Yachting Master {surum}", { surum: S.guncel.yeni.surum })) + '</b>' + esc((S.guncel.yeni.notlar && (S.guncel.yeni.notlar[K.lang] || (K.lang !== "tr" && S.guncel.yeni.notlar.en) || S.guncel.yeni.notlar.tr)) || t("Kayıtlarınıza dokunulmadan güncellenir.")) + '</span><span class="btns"><button class="btn sm" id="guncelSonra">' + esc(t("Sonra")) + '</button><button class="btn sm pri" id="guncelAc">' + esc(t("Güncelle")) + '</button></span></div>';
     const os = odemeSorunu();
-    if (os && S.tab !== "hesabim") h += '<div class="note err"><span><b>' + esc(t("Ödeme alınamadı, kartınızı güncelleyin")) + '</b>' + esc(t("Aboneliğiniz {tarih} tarihine kadar açık kalır. Kartınızı “Aboneliği yönet” bölümünden güncelleyebilirsiniz.", { tarih: dmy(os.ekSureSon) })) + '</span><span class="btns"><button class="btn sm pri" data-menu="hesabim">' + esc(t("Aboneliği yönet")) + '</button></span></div>';
+    if (os && S.tab !== "hesabim" && !MAGAZA()) h += '<div class="note err"><span><b>' + esc(t("Ödeme alınamadı, kartınızı güncelleyin")) + '</b>' + esc(t("Aboneliğiniz {tarih} tarihine kadar açık kalır. Kartınızı “Aboneliği yönet” bölümünden güncelleyebilirsiniz.", { tarih: dmy(os.ekSureSon) })) + '</span><span class="btns"><button class="btn sm pri" data-menu="hesabim">' + esc(t("Aboneliği yönet")) + '</button></span></div>';
     const kg = os ? null : kalanGun();
-    if (kg != null && kg <= 7) h += '<div class="note warn"><span><b>' + esc(kg <= 0 ? (S.senk.lisans.deneme ? t("Deneme sürenizin son günü") : t("Kullanım sürenizin son günü")) : S.senk.lisans.deneme ? t("Deneme sürenizin bitmesine {n} gün kaldı", { n: kg }) : t("Kullanım sürenizin bitmesine {n} gün kaldı", { n: kg })) + '</b>' + esc(t("Son gün: {tarih}. Sonra da kullanmak için Yachting Jurnal ile iletişime geçin.", { tarih: dmy(S.senk.lisans.bitis) })) + '</span></div>';
+    if (kg != null && kg <= 7) h += '<div class="note warn"><span><b>' + esc(kg <= 0 ? (S.senk.lisans.deneme ? t("Deneme sürenizin son günü") : t("Kullanım sürenizin son günü")) : S.senk.lisans.deneme ? t("Deneme sürenizin bitmesine {n} gün kaldı", { n: kg }) : t("Kullanım sürenizin bitmesine {n} gün kaldı", { n: kg })) + '</b>' + esc(t("Son gün: {tarih}. Sonra da kullanmak için Yachting Master ile iletişime geçin.", { tarih: dmy(S.senk.lisans.bitis) })) + '</span></div>';
     const dis = K.dislananlar(S.items, S.set), pu = dis.filter(x => x.neden === "para").map(x => x.e);
     { const dn = nm => dis.filter(x => x.neden === nm).length;
       if (dn("sifirlama")) h += '<div class="note err"><span><b>' + esc(t("Sıfırlamadan önceki kayıtlar")) + '</b>' + esc(t("{n} kayıt sıfırlamadan önceki defterden geri gelmiş; toplamlara katılmıyor. Kaydı açıp tutarı ve para birimini kontrol ederek kaydedin ya da silin.", { n: dn("sifirlama") })) + '</span></div>';
@@ -330,7 +340,7 @@
           K.tutarGecerli(i) && !K.hesabaGirer(i, S.set, hIdx) ? '<span class="chip">' + esc(dislamaYazisi(K.dislamaNedeni(i, S.set, hIdx))) + '</span>' : "",
           inn ? '<span class="chip in">' + esc(t("Gelen para")) + '</span>' : tr ? '<span class="chip in">' + esc(t("Transfer")) + '</span>' : iade ? '<span class="chip in">' + esc(t("İade")) + '</span>' : "",
           !inn && !tr && i.cat ? '<span class="chip">' + esc(K.catLabel(i.cat)) + '</span>' : "",
-          '<span class="chip pay">' + esc(tr ? hesapAd(hid) + " → " + hesapAd(i.hedef) : hesapAd(hid)) + '</span>',
+          '<span class="chip pay">' + esc(tr ? K.okMetni(hesapAd(hid), hesapAd(i.hedef)) : hesapAd(hid)) + '</span>',
           inn && i.pay ? '<span class="chip pay">' + esc(K.payName(i.pay)) + '</span>' : "",
           i.cur && i.cur !== K.paraKodu() && +i.fxAmount > 0 ? '<span class="chip cur">' + esc(fx(i.fxAmount, i.cur) + " · " + t("kur") + " " + K.kurStr(i.fxRate)) + '</span>' : "",
           +i.lt > 0 ? '<span class="chip cur">' + ICON.fuel + esc(K.ltStr(i.lt) + " · " + K.perL(i.amount / i.lt)) + '</span>' : "",
@@ -348,7 +358,7 @@
   }
   function stampHTML(m, kalan) { return '<div class="stamp"><span class="st">' + ICON.check + esc(t("Dönem kapandı")) + '</span><span class="sx">' + esc(t("Kalan kasa")) + ' <b>' + tl(kalan) + '</b> → ' + esc(t("{ay} devrine geçti", { ay: monthLabel(addMonth(m, 1)) })) + '</span><button class="linkbtn" data-reopen="' + m + '">' + esc(t("Dönemi yeniden aç")) + '</button></div>'; }
   function welcome() {
-    return '<div class="empty"><h3>' + esc(t("Yachting Jurnal’e hoş geldiniz")) + '</h3><p>' + esc(WEB ? t("Fişlerinizi buraya girin; kasa, devir ve raporlar kendiliğinden hesaplanır. Her şey bu telefona kaydedilir, internet gerekmez.") : t("Fişlerinizi buraya girin; kasa, devir ve raporlar kendiliğinden hesaplanır. Her şey bu bilgisayara kaydedilir, internet gerekmez.")) + '</p>' +
+    return '<div class="empty"><h3>' + esc(t("Yachting Master’a hoş geldiniz")) + '</h3><p>' + esc(WEB ? t("Fişlerinizi buraya girin; kasa, devir ve raporlar kendiliğinden hesaplanır. Her şey bu telefona kaydedilir, internet gerekmez.") : t("Fişlerinizi buraya girin; kasa, devir ve raporlar kendiliğinden hesaplanır. Her şey bu bilgisayara kaydedilir, internet gerekmez.")) + '</p>' +
       '<div class="btns"><button class="btn pri" data-new>' + esc(t("İlk fişi ekle")) + '</button><button class="btn" data-go="tekne" data-focus="opName">' + esc(t("Tekne bilgileri")) + '</button><button class="btn" data-go="excel" data-focus="drop">' + esc(t("Excel’den içe aktar")) + '</button></div>' + (S.senk && S.senk.hazir && !S.senk.bagli ? '<p class="small" style="margin-top:14px">' + esc(t("Defteriniz başka bir cihazda mı? Ayarlar’dan Google Drive eşitlemesini açın; kayıtlar buraya gelir.")) + ' <button class="linkbtn" data-go="hesap" data-focus="gBagla">' + esc(t("Eşitlemeyi aç")) + '</button></p>' : "") + '</div>';
   }
 
@@ -438,12 +448,12 @@
   function viewAna() {   // a welcome screen only: the lists and figures live in the journal
     const anim = !S._anaGoruldu; S._anaGoruldu = true;
     return '<div class="ana' + (anim ? " anim" : "") + '">' +
-      '<section class="kahraman">' + anaSahne() + '<div class="kyazi"><span class="selam">' + esc(selam()) + (S.set.name ? " · " + esc(S.set.name) : "") + '</span><h1>' + esc(kaptan() ? t("{kaptan}, hoş geldiniz", { kaptan: kaptan() }) : t("Hoş geldiniz")) + '</h1><p>Yachting Jurnal · ' + esc(t("Teknenin kasası, tek defterde.")) + '</p>' +
+      '<section class="kahraman">' + anaSahne() + '<div class="kyazi"><span class="selam">' + esc(selam()) + (S.set.name ? " · " + esc(S.set.name) : "") + '</span><h1>' + esc(kaptan() ? t("{kaptan}, hoş geldiniz", { kaptan: kaptan() }) : t("Hoş geldiniz")) + '</h1><p>Yachting Master · ' + esc(t("Teknenin kasası, tek defterde.")) + '</p>' +
       (kaptan() ? "" : '<p class="kad"><button type="button" class="linkbtn" data-go="tekne" data-focus="opPrep">' + esc(t("Kaptan adını ekleyin")) + '</button></p>') +
       '<div class="btns"><button type="button" class="btn pri" data-go="list">' + esc(t("Jurnal’i aç")) + '</button><button type="button" class="btn acik" data-new>' + esc(t("Fiş ekle")) + '</button><button type="button" class="btn acik" data-addin>' + esc(t("Gelen para")) + '</button></div></div></section>' +
-      '<section class="hakkinda"><h2>' + esc(t("Yachting Jurnal hakkında")) + '</h2><p class="lead">' + esc(t("Yachting Jurnal; yatlar, tekneler ve küçük işletmeler için hazırlanmış bir kasa defteridir. Harcamaları ve gelen parayı (donatan avansı, havale, EFT, nakit) fiş fotoğraflarıyla kaydeder, kasayı her fişte kendiliğinden hesaplar, ay sonunda imza alanlı PDF rapor ve Excel tablosu hazırlar.")) + '</p><div class="ozellikler">' +
+      '<section class="hakkinda"><h2>' + esc(t("Yachting Master hakkında")) + '</h2><p class="lead">' + esc(t("Yachting Master; yatlar, tekneler ve küçük işletmeler için hazırlanmış bir kasa defteridir. Harcamaları ve gelen parayı (donatan avansı, havale, EFT, nakit) fiş fotoğraflarıyla kaydeder, kasayı her fişte kendiliğinden hesaplar, ay sonunda imza alanlı PDF rapor ve Excel tablosu hazırlar.")) + '</p><div class="ozellikler">' +
       ANA_OZ.map(([ik, b, a], n) => '<div class="ozellik" style="--i:' + n + '"><span class="oik">' + anaIk(ik) + '</span><b>' + esc(t(b)) + '</b><span>' + esc(t(a)) + '</span></div>').join("") +
-      '</div><p class="small anasurum">Yachting Jurnal ' + esc(SURUM || "") + ' · yachtingjurnal.com</p></section></div>';
+      '</div><p class="small anasurum">Yachting Master ' + esc(SURUM || "") + ' · yachtingmaster.com</p></section></div>';
   }
   /* ---------------- receipts page: the photos of the period chosen above ---------------- */
   function viewFisler() {
@@ -498,7 +508,7 @@
   /* ---------------- Ayarlar ve yedek ---------------- */
   const FIELDS = [["date", "Tarih"], ["vendor", "Firma"], ["desc", "Açıklama"], ["out", "Harcama"], ["in", "Gelen para"], ["pay", "Ödeme şekli"], ["cat", "Kategori"], ["note", "Not"], ["cur", "Para birimi"]];
   // one page per menu item; "tum" (all sections together) is used only by the tests
-  const SAYFA_ADI = () => ({ ana: "", list: t("Jurnal"), fisler: t("Fiş fotoğrafları"), hesabim: t("Hesabım ve abonelik"), sum: t("Özet"), rapor: t("Raporlar"), tekne: t("Tekne bilgileri"), hesaplar: t("Hesaplar ve kartlar"), hesap: t("Google hesabı ve eşitleme"), excel: t("Excel’den içe aktar"), yedek: t("Yedekler"), ayar: t("Ayarlar"), yonetim: t("Yönetim merkezi"), tum: t("Ayarlar"), tekneler: t("Tekneler"), sirket: t("Şirket paneli") });
+  const SAYFA_ADI = () => ({ ana: "", list: t("Jurnal"), fisler: t("Fiş fotoğrafları"), hesabim: MAGAZA() ? t("Hesabım") : t("Hesabım ve abonelik"), sum: t("Özet"), rapor: t("Raporlar"), tekne: t("Tekne bilgileri"), hesaplar: t("Hesaplar ve kartlar"), hesap: t("Google hesabı ve eşitleme"), excel: t("Excel’den içe aktar"), yedek: t("Yedekler"), ayar: t("Ayarlar"), yonetim: t("Yönetim merkezi"), tum: t("Ayarlar"), tekneler: t("Tekneler"), sirket: t("Şirket paneli") });
   function viewIO(bolum) {
     const st = S.set, tum = bolum === "tum";
     const P = {};
@@ -507,7 +517,7 @@
     P.dil = h; h = "";
     P.hesap = senkPanel();
     h = '<div class="panel" id="tekPanel"><h3>' + esc(t("Tekne bilgileri")) + '</h3><p class="lead">' + esc(t("Defter adı ekranın üstünde ve raporlarda görünür. Hazırlayan ve onaylayan adları PDF raporun imza alanlarına yazılır.")) + '</p>' +
-      '<div class="inline"><div class="field" style="flex-basis:100%"><label for="opName">' + esc(t("Tekne adı (ya da şirket, ev)")) + '</label><input id="opName" maxlength="80" value="' + esc(st.name || "") + '" placeholder="' + esc(t("Örn. M/Y Tekne Adı")) + '"></div>' +
+      '<div class="inline"><div class="field" style="flex-basis:100%"><label for="opName">' + esc(t("Tekne adı (ya da şirket, ev)")) + '</label><input id="opName" maxlength="80" value="' + esc(st.name || "") + '" placeholder="' + esc(t("Örn. M/Y Mavi Rüzgâr")) + '"></div>' +
       '<div class="field"><label for="opPrep">' + esc(t("Kaptan (raporu hazırlayan)")) + '</label><input id="opPrep" maxlength="80" value="' + esc(st.preparedBy || "") + '" placeholder="' + esc(t("Örn. Ad Soyad")) + '"></div>' +
       '<div class="field"><label for="opAppr">' + esc(t("Donatan (onaylayan)")) + '</label><input id="opAppr" maxlength="80" value="' + esc(st.approvedBy || "") + '" placeholder="' + esc(t("Örn. Ad Soyad (donatan ya da yetkilisi)")) + '"></div></div>' +
       '<div class="inline ayarsatir" style="margin-top:10px"><div class="field"><label for="opAmt">' + esc(K.tp("Başlangıç kasası (₺)")) + '</label>' + numBox("opAmt", st.opening != null ? num(st.opening) : "", 2, ' data-neg="1"') + ' placeholder="' + esc(num(0)) + '"><span class="help">' + esc(t("Defterin başladığı gün kasadaki para")) + '</span></div>' +
@@ -533,13 +543,13 @@
     P.yedek = h;
     const k = st.kabul;
     h = '<div class="panel" id="hakPanel"><h3>' + esc(t("Hakkında ve yasal bilgiler")) + '</h3><p class="lead">' + esc(WEB
-      ? t("Yachting Jurnal {surum} (iPhone) · Kayıtlarınız bu telefonda durur; Google Drive eşitlemesini açarsanız kendi Google hesabınıza da kopyalanır. Uygulama yeni sürümü kendiliğinden alır. Kaldırmak için ana ekrandaki simgeye basılı tutup “Uygulamayı Sil”i seçin (telefondaki kayıtlar da silinir).", { surum: SURUM })
-      : t("Yachting Jurnal {surum} · Kayıtlarınız bu bilgisayarda durur; Google Drive eşitlemesini açarsanız kendi Google hesabınıza da kopyalanır. Kaldırmak için: Windows Ayarlar › Uygulamalar › Yachting Jurnal › Kaldır (kayıtlarınız silinmez).", { surum: SURUM })) + '</p>' +
+      ? t("Yachting Master {surum} (iPhone) · Kayıtlarınız bu telefonda durur; Google Drive eşitlemesini açarsanız kendi Google hesabınıza da kopyalanır. Uygulama yeni sürümü kendiliğinden alır. Kaldırmak için ana ekrandaki simgeye basılı tutup “Uygulamayı Sil”i seçin (telefondaki kayıtlar da silinir).", { surum: SURUM })
+      : t("Yachting Master {surum} · Kayıtlarınız bu bilgisayarda durur; Google Drive eşitlemesini açarsanız kendi Google hesabınıza da kopyalanır. Kaldırmak için: Windows Ayarlar › Uygulamalar › Yachting Master › Kaldır (kayıtlarınız silinmez).", { surum: SURUM })) + '</p>' +
       (WEB ? "" : '<label class="check" style="margin:4px 0 10px"><input type="checkbox" id="guncelDenetim"' + (S.set.guncelleme !== false ? " checked" : "") + '> <span>' + esc(t("Yeni sürümleri kendiliğinden kontrol et (günde iki kez, yalnızca sürüm bilgisi indirilir)")) + '</span></label>' +
-        '<div class="btns" style="justify-content:flex-start;margin-bottom:10px"><button class="btn sm" id="guncelNow">' + esc(t("Güncellemeleri şimdi kontrol et")) + '</button>' + (S.guncel && S.guncel.yeni ? '<button class="btn sm pri" id="guncelKur">' + esc(t("Yachting Jurnal {surum} sürümüne güncelle", { surum: S.guncel.yeni.surum })) + '</button>' : "") + '</div>') +
+        '<div class="btns" style="justify-content:flex-start;margin-bottom:10px"><button class="btn sm" id="guncelNow">' + esc(t("Güncellemeleri şimdi kontrol et")) + '</button>' + (S.guncel && S.guncel.yeni ? '<button class="btn sm pri" id="guncelKur">' + esc(t("Yachting Master {surum} sürümüne güncelle", { surum: S.guncel.yeni.surum })) + '</button>' : "") + '</div>') +
       '<div class="btns" style="justify-content:flex-start"><button class="btn" id="openGuide">' + esc(t("Kullanım kılavuzu")) + '</button><button class="btn" data-legal="kosullar">' + esc(t("Kullanım Koşulları")) + '</button><button class="btn" data-legal="gizlilik">' + esc(t("Gizlilik Bildirimi")) + '</button><button class="btn" data-legal="lisanslar">' + esc(t("Üçüncü taraf lisansları")) + '</button><a class="btn" href="ocr/NOTICE.txt" target="_blank" rel="noopener">' + esc(t("Fiş okuma motoru lisansları")) + '</a></div>' +
       (k && k.tarih ? '<p class="lead" style="margin:12px 0 0;font-size:13px">' + esc(t("Kullanım Koşulları {tarih} tarihinde kabul edildi (sürüm {surum}).", { tarih: K.dateTime(new Date(k.tarih)), surum: k.surum || "" })) + '</p>' : "") +
-      '<p class="lead" style="margin:6px 0 0;font-size:13px">' + esc(t("© 2026 Yachting Jurnal geliştiricisi. Tüm hakları saklıdır.")) + '</p></div>';
+      '<p class="lead" style="margin:6px 0 0;font-size:13px">' + esc(t("© 2026 Yachting Master geliştiricisi. Tüm hakları saklıdır.")) + '</p></div>';
     P.ayar = P.dil + h;
     if (tum) return P.ayar + P.hesap + P.tekne + P.excel + P.yedek;
     return P[bolum] || P.ayar;
@@ -560,7 +570,7 @@
     const et = K.kuralEtkisi(S.items, S.set), simdiki = eskiMod() ? "eski" : "yeni", bu = simdiki === "eski" ? et.eski : et.yeni;
     const sec = (k, ad, ac) => {
       const sonra = k === "eski" ? et.eski : et.yeni, ayni = k === simdiki;
-      const kap = !ayni && et.kapali.length ? '<p class="small">' + esc(t("Kapanmış aylar da değişir: {liste}", { liste: et.kapali.map(x => monthLabel(x.ay) + " " + tl(k === "eski" ? x.yeni : x.eski) + " → " + tl(k === "eski" ? x.eski : x.yeni)).join("; ") })) + '</p>' : "";
+      const kap = !ayni && et.kapali.length ? '<p class="small">' + esc(t("Kapanmış aylar da değişir: {liste}", { liste: et.kapali.map(x => monthLabel(x.ay) + " " + tl(k === "eski" ? x.yeni : x.eski) + " " + (K.ok || "→") + " " + tl(k === "eski" ? x.eski : x.yeni)).join("; ") })) + '</p>' : "";
       const hs = k === "yeni" && !ayni ? (et.hesaplar.length ? '<p class="small">' + esc(t("Hesap bakiyeleri: {liste}", { liste: et.hesaplar.map(h => h.tur === "kart" && h.kalan < 0 ? t("{ad} {tutar} (borç)", { ad: hesapAd(h.id), tutar: tl(h.kalan) }) : t("{ad} {tutar}", { ad: hesapAd(h.id), tutar: tl(h.kalan) })).join("; ") })) + '</p>' : "") +
         (et.gelen.n ? '<p class="small" style="color:var(--red);font-weight:600">' + esc(t("{n} gelen para kaydı ({tutar}) hesapsız; yeni kuralda nakit kasaya girmiş sayılır. Havale/EFT ile bankaya girdiyse bu kayıtları düzenleyip banka hesabı seçin.", { n: et.gelen.n, tutar: tl(et.gelen.tutar) })) + '</p>' : "") +
         '<p class="small">' + esc(t("Eski kurala Ayarlar’dan istediğiniz zaman dönebilirsiniz.")) + '</p>' : "";
@@ -684,7 +694,7 @@
     if (P.devir != null && kapaliAy) h += '<div class="note warn"><span>' + esc(t("{ay} dönemi kapatıldı. Önce dönemi yeniden açın.", { ay: monthLabel(kapaliAy) })) + '</span></div>';
     if (P.devir != null && P.oncekiKayit) h += '<div class="note warn"><span>' + esc(t("Defterde {tarih} tarihinden önce kayıtlar var; başlangıç kasasını bu tarihe ayarlarsanız bu kayıtlar iki kez sayılır. Bu yüzden kutu işaretsiz geldi.", { tarih: dmy(P.devirMonth + "-01") })) + '</span></div>';
     if (P.devir != null) h += '<label class="check" style="margin:10px 0"><input type="checkbox" id="setOp"' + (I.setOp ? " checked" : "") + (kapaliAy ? " disabled" : "") + '> <span>' + esc(t("Başlangıç kasasını {tutar} ({ay} devri) olarak ayarla", { tutar: tl(P.devir), ay: monthLabel(P.devirMonth) })) + (S.set.opening != null ? esc(" · " + t("şu an {tutar}", { tutar: tl(S.set.opening) })) : "") + '</span></label>';
-    if (P.ok.length) h += '<div class="scroll" style="border:1px solid var(--line);border-radius:10px"><table class="pv"><thead><tr><th>' + esc(t("Tarih")) + '</th><th>' + esc(t("Firma")) + '</th><th>' + esc(t("Açıklama")) + '</th><th>' + esc(t("Kategori")) + '</th><th>' + esc(t("Ödeme")) + '</th><th style="text-align:right">' + esc(t("Harcama")) + '</th><th style="text-align:right">' + esc(t("Gelen")) + '</th></tr></thead><tbody>' + P.ok.slice(0, 10).map(r => '<tr><td class="mono">' + dmy(r.date) + '</td><td>' + esc(r.vendor) + '</td><td>' + esc(r.desc) + '</td><td>' + esc(K.catLabel(r.cat)) + '</td><td>' + esc(K.payName(r.pay)) + '</td><td class="r">' + (r.type === "out" ? tl(r.amount) : "") + '</td><td class="r g">' + (r.type === "in" ? tl(r.amount) : "") + '</td></tr>').join("") + '</tbody></table></div><p class="lead" style="margin:6px 0 0;font-size:13px">' + esc((P.ok.length > 10 ? t("İlk 10 satır gösteriliyor.") + " " : "") + t("Kategoriler firma adından tahmin edildi; sonra fişe dokunup değiştirebilirsiniz.")) + '</p>';
+    if (P.ok.length) h += '<div class="scroll" style="border:1px solid var(--line);border-radius:10px"><table class="pv"><thead><tr><th>' + esc(t("Tarih")) + '</th><th>' + esc(t("Firma")) + '</th><th>' + esc(t("Açıklama")) + '</th><th>' + esc(t("Kategori")) + '</th><th>' + esc(t("Ödeme")) + '</th><th style="text-align:end">' + esc(t("Harcama")) + '</th><th style="text-align:end">' + esc(t("Gelen")) + '</th></tr></thead><tbody>' + P.ok.slice(0, 10).map(r => '<tr><td class="mono">' + dmy(r.date) + '</td><td>' + esc(r.vendor) + '</td><td>' + esc(r.desc) + '</td><td>' + esc(K.catLabel(r.cat)) + '</td><td>' + esc(K.payName(r.pay)) + '</td><td class="r">' + (r.type === "out" ? tl(r.amount) : "") + '</td><td class="r g">' + (r.type === "in" ? tl(r.amount) : "") + '</td></tr>').join("") + '</tbody></table></div><p class="lead" style="margin:6px 0 0;font-size:13px">' + esc((P.ok.length > 10 ? t("İlk 10 satır gösteriliyor.") + " " : "") + t("Kategoriler firma adından tahmin edildi; sonra fişe dokunup değiştirebilirsiniz.")) + '</p>';
     const can = (P.ok.length || (P.devir != null && I.setOp)) && !I.busy;
     h += '<div class="btns" style="justify-content:flex-start;margin-top:16px"><button class="btn pri" id="doImport"' + (can ? "" : " disabled") + '>' + esc(I.busy ? t("Aktarılıyor…") : P.ok.length ? t("{n} kaydı ekle", { n: P.ok.length }) : t("Kasayı ayarla")) + '</button><button class="btn" id="cancelImport"' + (I.busy ? " disabled" : "") + '>' + esc(t("Vazgeç")) + '</button></div>';
     return h;
@@ -941,10 +951,10 @@
     return sec("f_hesap", t("Ödeme kaynağı (nakit, kart, banka…)"), hs);
   }
   const formMetin = type => type === "in"
-    ? { kim: t("Kimden geldi (donatan)"), kimOrn: t("Örn. Donatan"), acOrn: t("Örn. Kasa avansı") }
+    ? { kim: t("Kimden geldi (donatan)"), kimOrn: t("Örn. Donatan"), acOrn: t("Örn. Donatandan seyir avansı") }
     : type === "tr" ? { kim: t("Kim yaptı (isteğe bağlı)"), kimOrn: t("Örn. Kaptan"), acOrn: t("Örn. Bankadan kasaya nakit çekim") }
-    : type === "iade" ? { kim: t("Firma"), kimOrn: t("Örn. market, akaryakıt istasyonu"), acOrn: t("Örn. Ürün iadesi") }
-    : { kim: t("Firma"), kimOrn: t("Örn. market, akaryakıt istasyonu"), acOrn: t("Örn. Su ve yoğurt") };
+    : type === "iade" ? { kim: t("Firma"), kimOrn: t("Örn. marina, akaryakıt, tekne market"), acOrn: t("Örn. Hatalı yedek parça iadesi") }
+    : { kim: t("Firma"), kimOrn: t("Örn. marina, akaryakıt, tekne market"), acOrn: t("Örn. Mazot, liman ücreti, kumanya") };
   const sheetTitle = (editing, inn, copy, type) => type === "tr" ? (editing ? t("Transferi düzenle") : t("Hesaplar arası transfer")) : type === "iade" ? (editing ? t("İadeyi düzenle") : t("İade kaydı")) : editing ? (inn ? t("Gelen parayı düzenle") : t("Fişi düzenle")) : (inn ? t("Gelen para ekle") : copy ? t("Fişi kopyala") : t("Yeni fiş"));
   const TURLER = () => [["out", t("Harcama")], ["in", t("Gelen para")], ["tr", t("Transfer")], ["iade", t("İade")]];
   // what a clean-up of a synchronised or restored entry replaced (date, currencies), shown so that the user can put the right value back
@@ -979,8 +989,8 @@
       '<div class="seg turseg" role="radiogroup" aria-label="' + esc(t("Kayıt türü")) + '" style="margin-bottom:14px">' + TURLER().filter(x => !eskiMod() || x[0] !== "tr" || ty === "tr").map(([x, l]) => '<label><input type="radio" name="ty" value="' + x + '"' + (ty === x ? " checked" : "") + '><span>' + esc(l) + '</span></label>').join("") + '</div>' +
       '<div class="grid2">' +
       '<div class="field"><label for="f_amount" id="amtLbl">' + esc(t("Tutar")) + '</label><div class="amtline">' + numBox("f_amount", amountShown, 2) + ' placeholder="' + esc(num(0)) + '"><select id="f_cur" class="cursel" aria-label="' + esc(t("Para birimi")) + '">' + K.PARALAR.map(c => '<option value="' + c + '"' + (c === cur ? " selected" : "") + '>' + esc(K.CUR[c].sym === c ? c : K.CUR[c].sym + ' ' + c) + '</option>').join("") + '</select></div></div>' +
-      '<div class="field"><label for="f_date">' + esc(t("Tarih")) + '</label><input id="f_date" type="date" value="' + esc(v.date) + '">' + orijinalIpucu(it) + '</div>' +
-      '<div class="field full" id="rateWrap"' + (cur === PB ? " hidden" : "") + '><label for="f_rate" id="rateLbl">' + esc(K.tp("Kur (1 {cur} = ? ₺)", { cur })) + '</label>' + numBox("f_rate", K.dec(rate), 4) + ' placeholder="' + esc(t("Örn. 37,85")) + '"><div class="fxline" id="fxLine"></div><div class="fxline" id="fxResmi"></div></div>' +
+      '<div class="field"><label for="f_date">' + esc(t("Tarih")) + '</label><input id="f_date" type="date" value="' + esc(v.date) + '"' + (it ? "" : ' data-varsayilan="' + esc(v.date) + '"') + '>' + orijinalIpucu(it) + '</div>' +
+      '<div class="field full" id="rateWrap"' + (cur === PB ? " hidden" : "") + '><label for="f_rate" id="rateLbl">' + esc(K.tp("Kur (1 {cur} = ? ₺)", { cur })) + '</label>' + numBox("f_rate", K.dec(rate), K.KUR_ONDALIK) + ' placeholder="' + esc(t("Örn. 37,85")) + '"><div class="fxline" id="fxLine"></div><div class="fxline" id="fxResmi"></div></div>' +
       '<div class="field full"><label for="f_vendor" id="vendLbl">' + esc(fm.kim) + '</label><input id="f_vendor" list="vendlist" maxlength="120" autocomplete="off" value="' + esc(v.vendor) + '" placeholder="' + esc(fm.kimOrn) + '"><datalist id="vendlist">' + vendors.map(c => '<option value="' + esc(c) + '">').join("") + '</datalist></div>' +
       '<div class="field full"><label for="f_desc">' + esc(t("Açıklama")) + '</label><input id="f_desc" maxlength="200" autocomplete="off" value="' + esc(v.desc) + '" placeholder="' + esc(fm.acOrn) + '"></div>' +
       '<div class="field" id="catWrap"' + (ty === "in" || ty === "tr" ? " hidden" : "") + '><label for="f_cat">' + esc(t("Kategori")) + '</label><input id="f_cat" list="catlist" autocomplete="off" value="' + esc(K.catLabel(v.cat)) + '" placeholder="' + esc(t("Kendiliğinden önerilir")) + '"><datalist id="catlist">' + allCats().map(c => '<option value="' + esc(K.catLabel(c)) + '">').join("") + '</datalist></div>' +
@@ -1124,7 +1134,7 @@
   async function yedekIndir() {
     const d = await api("api/veri"); if (!d || !d.defter) throw new Error(t("beklenmeyen hata"));
     const blob = new Blob([JSON.stringify(d.defter, null, 1)], { type: "application/json" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Yachting Jurnal yedek " + todayISO() + ".json"; document.body.appendChild(a); a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Yachting Master yedek " + todayISO() + ".json"; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
   }
   async function yedekZorunlu() {
@@ -1253,7 +1263,7 @@
       '<div class="acts"><div class="r"><button type="button" class="btn" id="openFolder">' + esc(t("Klasörü aç")) + '</button><button type="button" class="btn" id="backupNow">' + esc(t("Ek yedek al")) + '</button><button type="button" class="btn pri" id="closeSheet">' + esc(t("Tamam")) + '</button></div></div></div></div>';
   }
   // WEB: the copy taken before the last "reset the book" can be restored here (date and number of entries shown); kept until deleted for good or 400 days
-  const sifKopyaHTML = () => S.sifKopya ? '<div class="pathbox" id="sifKopya" style="margin-top:10px"><button type="button" class="linkbtn" data-sif-geri style="text-align:left">' + esc(t("Son sıfırlamadan önceki defteri geri yükle")) + '</button><p class="small" style="margin:4px 0 6px">' + esc(t("{tarih} tarihli kopya, {n} kayıt.", { tarih: dmy(String(S.sifKopya.zaman).slice(0, 10)), n: S.sifKopya.n })) + '</p><button type="button" class="linkbtn" data-sif-sil style="font-weight:400">' + esc(t("Bu kopyayı kalıcı olarak sil")) + '</button></div>' : "";
+  const sifKopyaHTML = () => S.sifKopya ? '<div class="pathbox" id="sifKopya" style="margin-top:10px"><button type="button" class="linkbtn" data-sif-geri style="text-align:start">' + esc(t("Son sıfırlamadan önceki defteri geri yükle")) + '</button><p class="small" style="margin:4px 0 6px">' + esc(t("{tarih} tarihli kopya, {n} kayıt.", { tarih: dmy(String(S.sifKopya.zaman).slice(0, 10)), n: S.sifKopya.n })) + '</p><button type="button" class="linkbtn" data-sif-sil style="font-weight:400">' + esc(t("Bu kopyayı kalıcı olarak sil")) + '</button></div>' : "";
   async function sifGeriAc() {
     let r; try { r = await api("api/sifirlama-kopya?tam=1"); } catch (e) { toast(e.message); return; }
     if (!r || !r.var || !r.defter) { S.sifKopya = null; render(); toast(t("Geri yüklenecek kopya bulunamadı.")); return; }
@@ -1267,7 +1277,7 @@
   }
   async function backupNow() {
     if (WEB) {
-      try { const d = await api("api/veri"); const ad = "Yachting Jurnal yedek " + todayISO() + ".json"; dosyaHazir(t("Yedek dosyası hazır"), ad, new Blob([JSON.stringify(d.defter, null, 1)], { type: "application/json" }), "JSON"); }
+      try { const d = await api("api/veri"); const ad = "Yachting Master yedek " + todayISO() + ".json"; dosyaHazir(t("Yedek dosyası hazır"), ad, new Blob([JSON.stringify(d.defter, null, 1)], { type: "application/json" }), "JSON"); }
       catch (e) { toast(e.message); }
       return;
     }
@@ -1275,7 +1285,7 @@
     catch (e) { toast(e.message); }
   }
   async function openPath(yol, goster) { try { await api("api/ac", { method: "POST", json: { yol: yol || "", goster: !!goster } }); } catch (e) { toast(e.message); } }
-  const BELGE = { kilavuz: { tr: "Kasa-Jurnali-Kullanim-Kilavuzu.pdf", en: "Kasa-Jurnali-User-Guide.pdf" }, yasal: { tr: "Kasa-Jurnali-Kosullar-ve-Gizlilik.pdf", en: "Kasa-Jurnali-Terms-and-Privacy.pdf" } };
+  const BELGE = { kilavuz: { tr: "Yachting-Master-Kullanim-Kilavuzu.pdf", en: "Yachting-Master-User-Guide.pdf" }, yasal: { tr: "Yachting-Master-Kosullar-ve-Gizlilik.pdf", en: "Yachting-Master-Terms-and-Privacy.pdf" } };
   async function openDoc(ad) {
     if (WEB) { window.open("belgeler/" + (BELGE[ad] || BELGE.kilavuz)[K.lang === "tr" ? "tr" : "en"], "_blank"); return; }
     try { await api("api/belge", { method: "POST", json: { ad, dil: K.lang } }); } catch (e) { toast(e.message); }
@@ -1283,13 +1293,13 @@
   async function restoreFile(f) {
     if (!f) return;
     let d;
-    try { d = JSON.parse(await f.text()); } catch (e) { toast(t("Bu dosya bir Yachting Jurnal yedeği değil.")); return; }
+    try { d = JSON.parse(await f.text()); } catch (e) { toast(t("Bu dosya bir Yachting Master yedeği değil.")); return; }
     restoreDefter(d, f.name);
   }
   // the common restore path (a backup file, or the copy taken before the last reset): the same sheet, the same stamping, the same cleaning
   function restoreDefter(d, dosyaAdi) {
     const ay = d.ayarlar || d.settings, ky = d.kayitlar || d.items;
-    if (!Array.isArray(ky)) { toast(t("Bu dosya bir Yachting Jurnal yedeği değil.")); return; }
+    if (!Array.isArray(ky)) { toast(t("Bu dosya bir Yachting Master yedeği değil.")); return; }
     $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(t("Yedek yüklensin mi?")) + '</h3><div class="info"><p>' + esc(t("{dosya} dosyasında {n} kayıt var.", { dosya: dosyaAdi, n: ky.length }) + (d.kaydedilme ? " " + t("Kaydedilme tarihi: {tarih}.", { tarih: dmy(String(d.kaydedilme).slice(0, 10)) }) : "")) + '</p><p>' + esc(t("Şu anki {n} kayıt bu yedekle değiştirilecek. Şu anki hâli önce Yedekler klasörüne kaydedilir; gerekirse geri dönebilirsiniz.", { n: S.items.length })) + '</p></div><div class="acts"><div class="r"><button type="button" class="btn" id="closeSheet">' + esc(t("Vazgeç")) + '</button><button type="button" class="btn pri" id="confirmRestore">' + esc(t("Yedekten geri yükle")) + '</button></div></div></div></div>';
     $("#confirmRestore").onclick = async () => {
       try {
@@ -1332,7 +1342,7 @@
     const acc = T.mode === "accept", Y = YASAL(), k = S.set.kabul;
     const tabs = [["kosullar", t("Kullanım Koşulları")], ["gizlilik", t("Gizlilik Bildirimi")], ["lisanslar", t("Üçüncü taraf lisansları")]];
     $("#sheetHost").innerHTML = '<div class="scrim" id="' + (acc ? "termsScrim" : "scrim") + '"><div class="sheet wide terms" role="dialog" aria-modal="true" aria-labelledby="sh" id="termsSheet">' +
-      '<div class="thead"><h3 id="sh">' + esc(acc ? t("Yachting Jurnal’e hoş geldiniz") : t("Yasal bilgiler")) + '</h3>' + langSwitchHTML() + '</div>' +
+      '<div class="thead"><h3 id="sh">' + esc(acc ? t("Yachting Master’a hoş geldiniz") : t("Yasal bilgiler")) + '</h3>' + langSwitchHTML() + '</div>' +
       (acc ? '<p class="lead">' + esc(WEB ? t("Uygulamayı kullanmaya başlamadan önce lütfen aşağıdaki metinleri okuyun. Kayıtlarınız bu telefonda saklanır; Google Drive eşitlemesini siz açmadıkça hiçbir kayıt internete gönderilmez.") : t("Programı kullanmaya başlamadan önce lütfen aşağıdaki metinleri okuyun. Kayıtlarınız bu bilgisayarda saklanır; Google Drive eşitlemesini siz açmadıkça hiçbir kayıt internete gönderilmez.")) + '</p>' : "") +
       '<div class="ttabs" role="tablist">' + tabs.map(([id, l]) => '<button type="button" role="tab" data-ttab="' + id + '" aria-selected="' + (T.tab === id) + '">' + esc(l) + '</button>').join("") + '</div>' +
       '<div class="legal" id="legalBox" tabindex="0" lang="' + yasalDil() + '">' + legalHTML(T.tab) + '</div>' +
@@ -1356,9 +1366,9 @@
     catch (e) { S.set.kabul = prev; btn.disabled = false; const r = $("#terr"); if (r) r.textContent = e.message; }
   }
   async function declineTerms() {
-    if (WEB) { document.body.innerHTML = '<div class="bye"><h1>Yachting Jurnal</h1><p>' + esc(t("Yachting Jurnal’i kullanmak için Kullanım Koşulları’nı kabul etmeniz gerekir. Uygulamayı kapatabilirsiniz; yeniden açtığınızda metinler tekrar gösterilir.")) + '</p></div>'; return; }
+    if (WEB) { document.body.innerHTML = '<div class="bye"><h1>Yachting Master</h1><p>' + esc(t("Yachting Master’ı kullanmak için Kullanım Koşulları’nı kabul etmeniz gerekir. Uygulamayı kapatabilirsiniz; yeniden açtığınızda metinler tekrar gösterilir.")) + '</p></div>'; return; }
     try { await api("api/kapat", { method: "POST" }); } catch (e) { }
-    document.body.innerHTML = '<div class="bye"><h1>Yachting Jurnal</h1><p>' + esc(t("Program kapatıldı. Yachting Jurnal’i kullanmak için Kullanım Koşulları’nı kabul etmeniz gerekir. Bu pencereyi kapatabilirsiniz.")) + '</p></div>';
+    document.body.innerHTML = '<div class="bye"><h1>Yachting Master</h1><p>' + esc(t("Program kapatıldı. Yachting Master’ı kullanmak için Kullanım Koşulları’nı kabul etmeniz gerekir. Bu pencereyi kapatabilirsiniz.")) + '</p></div>';
     setTimeout(() => { try { window.close(); } catch (e) { } }, 400);
   }
 
@@ -1420,24 +1430,24 @@
     if (WEB) {
       try {
         if (fmt === "pdf") { let x = ""; try { if (kons || ek.sirket) { sessionStorage.setItem("kj_rapor_ek", JSON.stringify({ konsolide: kons, sirket: ek.sirket })); x = "&ek=1"; } } catch (e) { } location.href = "rapor?ay=" + encodeURIComponent(months.join(",")) + "&foto=" + (fisli ? "1" : "0") + (kart ? "&kart=1" : "") + x + "&dil=" + K.lang + "&tekne=" + encodeURIComponent(S.tekne || "ana"); return; }
-        const ad = K.fisRaporDriveAdi(base + "Yachting Jurnal - " + label, fisli, ".xlsx", "");   // Q-4: the local name carries "(Fiş fotoğrafları)" by the same rule as the Drive name
+        const ad = K.fisRaporDriveAdi(base + "Yachting Master - " + label, fisli, ".xlsx", "");   // Q-4: the local name carries "(Fiş fotoğrafları)" by the same rule as the Drive name
         const r = await api("api/excel", { method: "POST", raw: true, json: { dosya: ad, dil: K.lang, para: K.paraKodu(), sayfalar: sayfalar() } });
         const xb = await r.blob();
         dosyaHazir(t("Excel dosyası hazır"), ad, xb, "XLS");
-        K.fisDriveaGonder({ tur: "xlsx", aylar: months, ad: K.fisRaporDriveAdi(base + "Yachting Jurnal - " + label, fisli, ".xlsx", isClosed(K.fisRaporAyi(months)) ? K.todayISO() : ""), blob: xb, tekne: S.tekne || "ana", defterAdi: S.set.name }).then(d => { const l = K.fisDriveSatiri(d); if (l) toast(l); });
+        K.fisDriveaGonder({ tur: "xlsx", aylar: months, ad: K.fisRaporDriveAdi(base + "Yachting Master - " + label, fisli, ".xlsx", isClosed(K.fisRaporAyi(months)) ? K.todayISO() : ""), blob: xb, tekne: S.tekne || "ana", defterAdi: S.set.name }).then(d => { const l = K.fisDriveSatiri(d); if (l) toast(l); });
       } catch (e) { btn.disabled = false; btn.textContent = t("Yeniden dene"); $("#xerr").textContent = e.message; }
       return;
     }
     try {
       let r;
       if (fmt === "pdf") { r = await api("api/pdf", { method: "POST", json: Object.assign({ aylar: months, fotograflar: fisli, dosya: K.fisRaporDriveAdi(base + t("Kasa Raporu") + " - " + label, fisli, "", ""), dil: K.lang }, ek) }); }
-      else r = await api("api/excel", { method: "POST", json: { dosya: K.fisRaporDriveAdi(base + "Yachting Jurnal - " + label, fisli, "", ""), dil: K.lang, para: K.paraKodu(), sayfalar: sayfalar() } });
+      else r = await api("api/excel", { method: "POST", json: { dosya: K.fisRaporDriveAdi(base + "Yachting Master - " + label, fisli, "", ""), dil: K.lang, para: K.paraKodu(), sayfalar: sayfalar() } });
       const sh = $("#expSheet");
       sh.innerHTML = '<div class="done"><span class="oi' + (fmt === "pdf" ? "" : " x") + '">' + (fmt === "pdf" ? "PDF" : "XLS") + '</span><div><h3 style="margin-bottom:6px">' + esc(fmt === "pdf" ? t("PDF rapor hazır") : t("Excel dosyası hazır")) + '</h3><div class="info"><p><b>' + esc(r.ad) + '</b></p><div class="pathbox">' + esc(r.yol) + '</div><p class="small" id="driveNot"></p></div></div></div><div class="acts"><div class="r"><button type="button" class="btn" id="showFile">' + esc(t("Klasörde göster")) + '</button><button type="button" class="btn pri" id="openFile">' + esc(t("Aç")) + '</button><button type="button" class="btn" id="closeSheet">' + esc(t("Kapat")) + '</button></div></div>';
       $("#openFile").onclick = () => openPath(r.yol, false);
       $("#showFile").onclick = () => openPath(r.yol, true);
       // a copy goes to the month folder in Google Drive too (when Drive is connected; without internet it waits in a queue)
-      const dTaban = fmt === "pdf" ? base + t("Kasa Raporu") + " - " + label : base + "Yachting Jurnal - " + label;
+      const dTaban = fmt === "pdf" ? base + t("Kasa Raporu") + " - " + label : base + "Yachting Master - " + label;
       K.fisDriveaGonder({ tur: fmt === "pdf" ? "pdf" : "xlsx", aylar: months, ad: K.fisRaporDriveAdi(dTaban, fisli, fmt === "pdf" ? ".pdf" : ".xlsx", isClosed(K.fisRaporAyi(months)) ? K.todayISO() : ""), yol: r.yol, api, tekne: S.tekne || "ana", defterAdi: S.set.name }).then(d => { const el = $("#driveNot"); if (el) el.textContent = K.fisDriveSatiri(d); });
     } catch (e) {
       btn.disabled = false; btn.textContent = t("Yeniden dene");
@@ -1455,7 +1465,7 @@
     const H = []; const put = (r, v, st, f) => H.push({ r, v: v === undefined ? null : v, st: st || "", f: f || "" });
     const up = s => s.toLocaleUpperCase(K.loc);
     const eski = K.eskiMod(S.set), kasaEtki = e => r2(K.kasaEtki(e, S.set, eski, hIdx2) / 100);
-    put("A1", S.set.name || "Yachting Jurnal", "baslik"); put("E1", up(t("Dönem")), "etiket"); put("E2", serial(ym + "-01"), "donem");
+    put("A1", S.set.name || "Yachting Master", "baslik"); put("E1", up(t("Dönem")), "etiket"); put("E2", serial(ym + "-01"), "donem");
     put("A2", t("Günlük harcama fiş takip tablosu"), "etiket");
     const pu = K.dislananlar(its, S.set).filter(x => x.neden === "para").map(x => x.e); if (pu.length) put("A3", t("{n} kayıt başka bir para biriminde girilmiş (defter {para}); bu kayıtlar toplamlara katılmadı:", { n: pu.length, para: K.paraKodu() }) + " " + pu.map(e => K.dmy(e.date) + " " + K.fx(e.amount, K.kayitParasi(e))).join(", "), "etiket");
     // row 4–5: the cash box equation (Devir + Kasaya giren − Kasadan çıkan = Kalan kasa); income and expenses of every account on their own, labelled
@@ -1472,7 +1482,7 @@
       put("A" + r, serial(e.date), "tarih"); put("B" + r, e.vendor || "", "metin"); put("C" + r, e.desc || "", "metin");
       const gir = K.hesabaGirer(e, S.set, hIdx2);   // R7: an entry in another book currency stays out of every column that is added up
       put("D" + r, inn || tr || !gir ? null : (iade ? -1 : 1) * (+e.amount || 0), "para"); put("E" + r, inn && gir ? +e.amount || 0 : null, "paragelen");
-      put("F" + r, tr ? hesapAd(hid) + " → " + hesapAd(e.hedef) : eski ? (inn ? K.payName(e.pay) : e.pay === "kart" ? t("Kart") : t("Nakit")) : hesapAd(hid) + (inn && e.pay ? " · " + K.payName(e.pay) : ""), "metin");
+      put("F" + r, tr ? K.okMetni(hesapAd(hid), hesapAd(e.hedef)) : eski ? (inn ? K.payName(e.pay) : e.pay === "kart" ? t("Kart") : t("Nakit")) : hesapAd(hid) + (inn && e.pay ? " · " + K.payName(e.pay) : ""), "metin");
       put("G" + r, inn ? t("Gelen para") : tr ? t("Transfer") : (iade ? (onceki.has(e.id) ? t("Önceki dönem iadesi") : t("İade")) + " · " : "") + K.catLabel(e.cat), "metin");
       const ke = gir ? kasaEtki(e) : 0; put("H" + r, ke || null, "para");
       put("I" + r, [gir ? "" : dislamaNotu(K.dislamaNedeni(e, S.set, hIdx2), K.fx(e.amount, K.kayitParasi(e))), K.amountNote(e), e.note, e.photo ? t("Fiş fotoğrafı var") : ""].filter(Boolean).join(" · "), "metin");
@@ -1505,7 +1515,7 @@
 
   /* ---------------- sign-in first: the book opens after the Google account is connected (later it also works offline) ---------------- */
   const girisGerekli = () => S.mode === "live" && !S.terms && !!(S.senk && S.senk.hazir && S.senk.zorunlu && !S.senk.bagli);
-  // signed in, but this Google account may not use Yachting Jurnal (closed, time over) or it is still being checked
+  // signed in, but this Google account may not use Yachting Master (closed, time over) or it is still being checked
   const erisimEngeli = () => S.mode === "live" && !S.terms && !!(S.senk && S.senk.bagli && S.senk.lisansAcik && !S.senk.izinli);
   const kilitli = () => girisGerekli() || erisimEngeli();
   const bugunISO = () => todayISO();
@@ -1518,32 +1528,57 @@
   function erisimHTML() {
     const b = S.senk, L = b.lisans;
     const kutu = (baslik, govde, dugmeler) => '<div class="giris"><img class="glogo" src="ikon.png" alt=""><h2>' + esc(baslik) + '</h2>' + govde + (dugmeler ? '<div class="gdugme">' + dugmeler + '</div>' : "") + (b.hesap ? '<p class="small">' + esc(t("Oturum açık: {hesap}", { hesap: b.hesap })) + '</p>' : "") + '</div>';
-    if (!L && !b.lisansHata) return kutu(t("Erişim kontrol ediliyor…"), '<p class="lead"><span class="spin"></span>' + esc(t("Google hesabınızın Yachting Jurnal erişimi kontrol ediliyor.")) + '</p>', "");
+    if (!L && !b.lisansHata) return kutu(t("Erişim kontrol ediliyor…"), '<p class="lead"><span class="spin"></span>' + esc(t("Google hesabınızın Yachting Master erişimi kontrol ediliyor.")) + '</p>', "");
     const dene = '<button type="button" class="btn pri" id="erisimDene">' + esc(t("Yeniden dene")) + '</button>';
     const cik = '<button type="button" class="btn" id="erisimCikis">' + esc(t("Başka hesapla oturum aç")) + '</button>';
     const yedek = '<button type="button" class="btn" id="erisimYedek">' + esc(t("Yedek dosyası al")) + '</button>';
     const verim = '<p class="small">' + esc(t("Kayıtlarınız silinmedi: bu cihazda ve Google Drive’ınızda duruyor. Erişim açılınca kaldığınız yerden devam edersiniz.")) + '</p>';
     if (!L) return kutu(t("Erişim kontrol edilemedi"), '<p class="lead">' + esc(cumle(t(String(b.lisansHata || "")))) + ' ' + esc(t("İnternet bağlantınızı kontrol edip yeniden deneyin.")) + '</p>', dene + cik);
-    const mesaj = L.mesaj ? '<div class="note"><span><b>' + esc(t("Yachting Jurnal’in notu")) + '</b>' + esc(L.mesaj) + '</span></div>' : "";
-    if (L.izin && L.onbellek && !(L.bitis && L.bitis < bugunISO())) return kutu(t("İnternet bağlantısı gerekiyor"), '<p class="lead">' + esc(t("Yachting Jurnal uzun süredir erişiminizi kontrol edemedi. İnternete bağlanıp yeniden deneyin.")) + '</p>' + verim, dene + yedek);
+    const mesaj = L.mesaj ? '<div class="note"><span><b>' + esc(t("Yachting Master’ın notu")) + '</b>' + esc(L.mesaj) + '</span></div>' : "";
+    if (L.izin && L.onbellek && !(L.bitis && L.bitis < bugunISO())) return kutu(t("İnternet bağlantısı gerekiyor"), '<p class="lead">' + esc(t("Yachting Master uzun süredir erişiminizi kontrol edemedi. İnternete bağlanıp yeniden deneyin.")) + '</p>' + verim, dene + yedek);
     const baslik = L.durum === "kapali" ? t("Hesabınız kullanıma kapalı") : L.deneme ? t("Deneme süreniz doldu") : t("Kullanım süreniz doldu");
-    const acik = L.durum === "kapali" ? t("Bu Google hesabıyla Yachting Jurnal şu an kullanılamıyor.") : t("Yachting Jurnal’i {tarih} tarihine kadar kullanabiliyordunuz.", { tarih: dmy(L.bitis) });
-    return kutu(baslik, '<p class="lead">' + esc(acik) + ' ' + esc(t("Kullanmaya devam etmek için Yachting Jurnal ile iletişime geçin.")) + '</p>' + mesaj + verim, dene + yedek + cik);
+    const acik = L.durum === "kapali" ? t("Bu Google hesabıyla Yachting Master şu an kullanılamıyor.") : t("Yachting Master’ı {tarih} tarihine kadar kullanabiliyordunuz.", { tarih: dmy(L.bitis) });
+    return kutu(baslik, '<p class="lead">' + esc(acik) + ' ' + esc(t("Kullanmaya devam etmek için Yachting Master ile iletişime geçin.")) + '</p>' + mesaj + verim, dene + yedek + cik);
   }
   const GOOGLE_G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
   function girisHTML() {
-    return '<div class="giris"><img class="glogo" src="ikon.png" alt=""><h2>' + esc(t("Yachting Jurnal’e hoş geldiniz")) + '</h2>' +
-      '<p class="lead">' + esc(t("Başlamak için Google hesabınızla oturum açın. Kayıtlarınız Google Drive’ınızdaki “Kasa Jurnali” klasöründe saklanır; telefonda ve bilgisayarda aynı defteri kullanırsınız. Yachting Jurnal Drive’daki diğer dosyalarınızı göremez.")) + '</p>' +
+    return '<div class="giris"><img class="glogo" src="ikon.png" alt=""><h2>' + esc(t("Yachting Master’a hoş geldiniz")) + '</h2>' +
+      '<p class="lead">' + esc(t("Başlamak için Google hesabınızla oturum açın. Kayıtlarınız Google Drive’ınızdaki “Yachting Master” klasöründe saklanır; telefonda ve bilgisayarda aynı defteri kullanırsınız. Yachting Master Drive’daki diğer dosyalarınızı göremez.")) + '</p>' +
       (S.gbag ? '<div class="gkutu">' + gAkisHTML(S.gbag) + '</div>' : '<button type="button" class="btn gbtn" id="gBagla">' + GOOGLE_G + '<span>' + esc(t("Google ile oturum aç")) + '</span></button>') +
-      '<p class="small">' + esc(t("İlk girişte internet gerekir; sonra internet olmadan da çalışır. Google parolanız Yachting Jurnal’e girilmez.")) + '</p>' +
-      (S.senk && S.senk.lisansAcik ? '<p class="small">' + esc(t("Oturum açtığınızda Google hesabınızın e-posta adresi, giriş tarihleri, cihaz türü ve uygulama sürümü yalnızca erişim yönetimi (deneme süresi, kullanım hakkı) için Yachting Jurnal’e kaydedilir. Kayıtlarınız Yachting Jurnal’e gönderilmez. Ayrıntılar Gizlilik Bildirimi’nde.")) + ' <a href="#" data-yasal-ac>' + esc(t("Gizlilik Bildirimi")) + '</a></p>' : "") + langSwitchHTML() + '</div>';
+      (S.gbag || !window.KJDriveIzin ? "" : KJDriveIzin.ipucu()) +
+      '<p class="small">' + esc(t("İlk girişte internet gerekir; sonra internet olmadan da çalışır. Google parolanız Yachting Master’a girilmez.")) + '</p>' +
+      (S.senk && S.senk.lisansAcik ? '<p class="small">' + esc(t("Oturum açtığınızda Google hesabınızın e-posta adresi, giriş tarihleri, cihaz türü ve uygulama sürümü yalnızca erişim yönetimi (deneme süresi, kullanım hakkı) için Yachting Master’a kaydedilir. Kayıtlarınız Yachting Master’a gönderilmez. Ayrıntılar Gizlilik Bildirimi’nde.")) + ' <a href="#" data-yasal-ac>' + esc(t("Gizlilik Bildirimi")) + '</a></p>' : "") + langSwitchHTML() + '</div>';
+  }
+  /* ---------------- home page (anasayfa.js): shown before signing in; the plan choice once after the first sign-in ---------------- */
+  const kompaktMu = () => !WEB || kurulu() || MAGAZA();   // installed apps (Windows, iPhone/Android app): short form with "more information"
+  function anasayfaHTML() {
+    const A = S.anasayfa || {};
+    return K.anasayfa.html({ magaza: MAGAZA(), kompakt: kompaktMu() && !A.girisli, acik: !!A.acik, donem: A.donem || "aylik", dil: K.lang, bolge: navigator.language, girisli: !!A.girisli, dilSecici: langSwitchHTML(), surum: SURUM });
+  }
+  // true when the home page must come first: sign-in is required and this device is not signed in (a signed-in user goes straight to the book; ?anasayfa=0 skips it)
+  async function anasayfaGerekli() {
+    if (!window.KJSenk || !K.anasayfa || /[?&]anasayfa=0(&|$)/.test(String(location.search))) return false;
+    try { KJSenk.ayarla({ ortam: WEB ? "web" : "pc", api, ham, fotoURL, cihaz: WEB ? "iPhone" : "PC", surum: SURUM }); const b = await KJSenk.yenile(); return !!(b && b.hazir && b.zorunlu && !b.bagli); } catch (e) { return false; }
+  }
+  // after the first sign-in (and the access check): the plan choice, once per account on this device; the plan chosen on the home page comes first
+  function planKontrol() {
+    const A = K.anasayfa, b = S.senk;
+    if (!A || !S._planAkis || MAGAZA() || !b || !b.bagli || !b.izinli || !b.lisans || S.terms) return;
+    S._planAkis = false;
+    const L = b.lisans, n = A.niyetOku();
+    A.niyetSil();
+    if (L.yonetici || L.kapali || !(L.deneme || L.durum === "deneme" || L.durum === "ucretsiz") || A.gorulduMu(b.hesap)) return;
+    A.gorulduYaz(b.hesap);
+    if (n && n.plan === "ucretsiz") { toast(t("Ücretsiz plan seçildi. İlk 30 gün tüm özellikler açık.")); return; }
+    const goster = () => { if (modalOpen()) { setTimeout(goster, 3000); return; } $("#sheetHost").innerHTML = A.planPenceresi({ hesap: b.hesap, niyet: n, dil: K.lang, birim: A.birim(K.lang, navigator.language), odemeAdresi: (kod, donem) => odemeAdresi(kod, donem, b.hesap) }); };
+    goster();
   }
   // after the first sign-in: the boat's details, unless they came from another device
   function openTekne() {
     const st = S.set;
     $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><form class="sheet" id="tekForm" role="dialog" aria-modal="true" aria-labelledby="sh" novalidate><h3 id="sh">' + esc(t("Tekne bilgileri")) + '</h3>' +
       '<p class="lead" style="margin:0 0 12px">' + esc(t("Bu bilgiler ekranın üstünde ve raporlarda görünür. Sonra Ayarlar’dan değiştirebilirsiniz.")) + '</p><div class="grid2">' +
-      '<div class="field full"><label for="tk_ad">' + esc(t("Tekne adı (ya da şirket, ev)")) + '</label><input id="tk_ad" maxlength="80" value="' + esc(st.name || "") + '" placeholder="' + esc(t("Örn. M/Y Tekne Adı")) + '"></div>' +
+      '<div class="field full"><label for="tk_ad">' + esc(t("Tekne adı (ya da şirket, ev)")) + '</label><input id="tk_ad" maxlength="80" value="' + esc(st.name || "") + '" placeholder="' + esc(t("Örn. M/Y Mavi Rüzgâr")) + '"></div>' +
       '<div class="field"><label for="tk_kap">' + esc(t("Kaptan (raporu hazırlayan)")) + '</label><input id="tk_kap" maxlength="80" value="' + esc(st.preparedBy || "") + '" placeholder="' + esc(t("Örn. Ad Soyad")) + '"></div>' +
       '<div class="field"><label for="tk_don">' + esc(t("Donatan (onaylayan)")) + '</label><input id="tk_don" maxlength="80" value="' + esc(st.approvedBy || "") + '" placeholder="' + esc(t("Örn. Ad Soyad (donatan ya da yetkilisi)")) + '"></div>' +
       '<div class="field"><label for="tk_kasa">' + esc(K.tp("Başlangıç kasası (₺)")) + '</label>' + numBox("tk_kasa", st.opening != null ? num(st.opening) : "", 2, ' data-neg="1"') + ' placeholder="' + esc(num(0)) + '"></div>' +
@@ -1591,7 +1626,7 @@
   }
   function yKullanicilarHTML() {
     const Y = S.yon || {}, V = Y.veri;
-    let h = '<div class="panel"><h3>' + esc(t("Kullanıcılar")) + '</h3><p class="lead">' + esc(t("Yachting Jurnal’de oturum açan Google hesapları. Birini kapatabilir, süre verebilir ya da süresiz açabilirsiniz. Değişiklik, kişi uygulamayı yeniden açınca ya da en geç 6 saat içinde geçerli olur.")) + '</p>';
+    let h = '<div class="panel"><h3>' + esc(t("Kullanıcılar")) + '</h3><p class="lead">' + esc(t("Yachting Master’da oturum açan Google hesapları. Birini kapatabilir, süre verebilir ya da süresiz açabilirsiniz. Değişiklik, kişi uygulamayı yeniden açınca ya da en geç 6 saat içinde geçerli olur.")) + '</p>';
     if (Y.hata) h += '<div class="note err"><span><b>' + esc(t("Liste alınamadı")) + '</b>' + esc(Y.hata) + '</span><span class="btns"><button class="btn sm" id="yYenile">' + esc(t("Yeniden dene")) + '</button></span></div>';
     if (!V) return h + (Y.hata ? "" : '<p class="small"><span class="spin"></span>' + esc(t("Liste alınıyor…")) + '</p>') + '</div>';
     const l = V.kullanicilar || [], say = k => l.filter(x => x.kod === k).length;
@@ -1615,14 +1650,14 @@
       '<div class="yayar">' + [["Deneme", t("Deneme süresi verilsin")], ["Kapalı", t("Ben açana kadar kapalı kalsın")], ["Açık", t("Süresiz açık olsun")]].map(([v, l2]) => '<label class="check"><input type="radio" name="yYeni" value="' + v + '"' + (A.yeniDurum === v ? " checked" : "") + '> <span>' + esc(l2) + '</span></label>').join("") + '</div>' +
       '<div class="field" style="max-width:220px;margin-top:8px"><label for="yGun">' + esc(t("Deneme süresi (gün)")) + '</label><input id="yGun" type="number" min="1" max="3650" inputmode="numeric" value="' + esc(A.denemeGun) + '"></div>' +
       '<div class="btns" style="justify-content:flex-start;margin-top:10px"><button type="button" class="btn pri" id="yAyarKaydet">' + esc(t("Kaydet")) + '</button></div>' +
-      '<p class="small" style="margin:12px 0 0">' + esc(t("Liste Google Drive’ınızdaki “Yachting Jurnal Yönetim” tablosunda durur; oradan da düzenleyebilirsiniz.")) + '</p></div>';
+      '<p class="small" style="margin:12px 0 0">' + esc(t("Liste Google Drive’ınızdaki “Yachting Master Yönetim” tablosunda durur; oradan da düzenleyebilirsiniz.")) + '</p></div>';
     return h;
   }
 
   /* ---------------- admin panel: overview, users, plans, payments (yonetim/Kod.gs) ---------------- */
   const paketAd = (kod, ad) => PAKET_ADI()[kod] || ad || kod;   // görünen ad: Free / Starter / Pro / Advanced (sunucudaki eski adlardan bağımsız)
   const PAKET_ADI = () => { const o = Object.assign({}, K.PAKET_AD || { ucretsiz: "Free", basic: "Starter", pro: "Pro", fleet: "Advanced", standart: "Starter", premium: "Pro" }); if (K.lang === "tr") o.ucretsiz = "Ücretsiz"; return o; };   // standart/premium: 3.0 kodları
-  const para = (n, c) => (c && c !== "TRY" ? K.dec(n) + " " + c : K.fx(n, "TRY"));   // Yachting Jurnal's own prices: lira, whatever the book's currency
+  const para = (n, c) => (c && c !== "TRY" ? K.dec(n) + " " + c : K.fx(n, "TRY"));   // Yachting Master's own prices: lira, whatever the book's currency
   function viewYonetim() {
     const Y = S.yon || {}, bol = Y.bolum || "ozet";
     const sek = [["ozet", t("Özet")], ["kullanicilar", t("Kullanıcılar")], ["paketler", t("Paketler")], ["odemeler", t("Ödemeler")]];
@@ -1700,7 +1735,7 @@
     if (!O.length) return h + '<p class="small" style="margin:0">' + esc(t("Henüz ödeme kaydı yok. Havale gibi elle alınan ödemeleri “Ödeme ekle” ile kaydedebilirsiniz; ödeme sağlayıcısı bağlanınca kayıtlar kendiliğinden gelecek.")) + '</p></div>';
     return h + '<div class="ytablo"><table><thead><tr><th>' + [t("Tarih"), t("E-posta"), t("Paket"), t("Tutar"), t("Durum"), t("Kaynak")].map(esc).join("</th><th>") + '</th></tr></thead><tbody>' +
       O.map(o => '<tr class="' + (o.durum === "Başarılı" ? "" : "soluk") + '"><td>' + esc(o.tarih ? dmy(o.tarih.slice(0, 10)) : "") + '</td><td>' + esc(o.eposta) + '</td><td>' + esc((PAKET_ADI()[o.paket] || o.paket) + " · " + (o.donem === "yillik" ? t("yıllık") : t("aylık"))) + '</td><td class="num">' + esc(para(o.tutar, o.para)) + '</td><td>' + esc(t(o.durum)) + '</td><td>' + esc(o.kaynak) + (o.islemNo ? " · " + esc(o.islemNo) : "") + '</td></tr>').join("") +
-      '</tbody></table></div><p class="small" style="margin:8px 0 0">' + esc(t("Son 50 kayıt. Tamamı Drive’daki “Yachting Jurnal Yönetim” tablosunun “Ödemeler” sayfasında.")) + '</p></div>';
+      '</tbody></table></div><p class="small" style="margin:8px 0 0">' + esc(t("Son 50 kayıt. Tamamı Drive’daki “Yachting Master Yönetim” tablosunun “Ödemeler” sayfasında.")) + '</p></div>';
   }
   async function yPaketKaydet(f) {
     const v = n => f.elements[n], sayi = paketSayi;
@@ -1774,6 +1809,9 @@
       '<div><span>' + esc(V.durum === "deneme" ? t("Deneme bitişi") : t("Bitiş / yenileme")) + '</span><b>' + esc(a.yenileme ? dmy(a.yenileme) : V.bitis ? dmy(V.bitis) : t("Süresiz")) + '</b></div></div>' +
       (a.ozellikler && a.ozellikler.length ? '<ul class="hozellik">' + a.ozellikler.map(o => '<li>' + esc(t(o)) + '</li>').join("") + '</ul>' : "") +
       (a.planlanan ? '<p class="small" style="margin:10px 0 0">' + esc(t("{tarih} tarihinden sonra paketiniz {paket} olacak; o güne kadar şimdiki paketiniz açık.", { tarih: dmy(a.planlanan.tarih), paket: paketAd(a.planlanan.paket, a.planlanan.paketAd) })) + '</p>' : "") + '</div>';
+    if (MAGAZA() && V.durum === "deneme") h += '<p class="small" style="margin:0 0 12px">' + esc(t("Deneme süresince tüm özellikler açıktır; süre bittiğinde devam etmek için ücretli bir plan gerekir.")) + '</p>';
+    if (MAGAZA()) return h + '<div class="panel"><h3>' + esc(t("Hesap işlemleri")) + '</h3><p class="lead">' + esc(t("“Hesabımı sil” ile Yachting Master hesabınız hemen silinir ve oturumunuz kapanır.")) + '</p>' +
+      '<div class="btns" style="justify-content:flex-start"><a class="btn" href="mailto:destek@yachtingmaster.com?subject=' + encodeURIComponent("Destek / Support") + '">' + esc(t("Destek")) + '</a><button class="btn danger" id="hesapSilAc">' + esc(t("Hesabımı sil")) + '</button></div></div>';   // store mode: plan status + deletion only
     if (a.odemeSorunu) h = '<div class="note err"><span><b>' + esc(t("Ödeme alınamadı, kartınızı güncelleyin")) + '</b>' + esc(t("Aboneliğiniz {tarih} tarihine kadar açık kalır. Kartınızı “Aboneliği yönet” bölümünden güncelleyebilirsiniz.", { tarih: dmy(a.odemeSorunu.ekSureSon) })) + '</span>' + (a.kaynak === "web" ? '<span class="btns"><button class="btn sm pri" id="hesYonet">' + esc(t("Aboneliği yönet")) + '</button></span>' : "") + '</div>' + h;
     const P = (V.paketler || []).filter(p => p.kod !== "ucretsiz");
     if (P.length) h += '<div class="panel"><h3>' + esc(t("Paketler")) + '</h3><div class="hpaketler">' + P.map(p => '<div class="hpaket' + (p.kod === a.paket ? " on" : "") + '"><b>' + esc(paketAd(p.kod, p.ad)) + '</b><span class="fiyat">' + esc(hesabimFiyat(p, "aylik", trKullanici())) + ' <small>/ ' + esc(t("ay")) + '</small></span><span class="small">' + esc(t("Yıllık {tutar}", { tutar: hesabimFiyat(p, "yillik", trKullanici()) })) + '</span><ul>' + p.ozellikler.map(o => '<li>' + esc(t(o)) + '</li>').join("") + '</ul>' +
@@ -1784,8 +1822,8 @@
     const O = V.odemeler || [];
     h += '<div class="panel"><h3>' + esc(t("Ödeme geçmişi")) + '</h3>' + (O.length ? '<div class="ytablo"><table><thead><tr><th>' + [t("Tarih"), t("Paket"), t("Tutar"), t("Durum")].map(esc).join("</th><th>") + '</th></tr></thead><tbody>' +
       O.map(o => '<tr><td>' + esc(o.tarih ? dmy(o.tarih.slice(0, 10)) : "") + '</td><td>' + esc((PAKET_ADI()[o.paket] || o.paket) + " · " + (o.donem === "yillik" ? t("yıllık") : t("aylık"))) + '</td><td class="num">' + esc(para(o.tutar, o.para)) + '</td><td>' + esc(t(o.durum)) + '</td></tr>').join("") + '</tbody></table></div>' : '<p class="small" style="margin:0">' + esc(t("Henüz ödeme yok.")) + '</p>') + '</div>';
-    h += '<div class="panel"><h3>' + esc(t("Abonelik ve hesap işlemleri")) + '</h3><p class="lead">' + esc(t("Aboneliğinizi “Aboneliği yönet” ile değiştirebilir, ödeme kartınızı güncelleyebilir ya da istediğiniz zaman ücretsiz iptal edebilirsiniz. “Hesabımı sil” ile Yachting Jurnal hesabınız hemen silinir ve oturumunuz kapanır.")) + '</p>' +
-      '<div class="btns" style="justify-content:flex-start">' + (a.kaynak === "web" ? '<button class="btn pri" id="hesYonet">' + esc(t("Aboneliği yönet")) + '</button>' : "") + '<a class="btn" href="mailto:kasajurnali@gmail.com?subject=' + encodeURIComponent("Abonelik / Subscription") + '">' + esc(t("Destek ve abonelik")) + '</a><button class="btn danger" id="hesapSilAc">' + esc(t("Hesabımı sil")) + '</button></div></div>';
+    h += '<div class="panel"><h3>' + esc(t("Abonelik ve hesap işlemleri")) + '</h3><p class="lead">' + esc(t("Aboneliğinizi “Aboneliği yönet” ile değiştirebilir, ödeme kartınızı güncelleyebilir ya da istediğiniz zaman ücretsiz iptal edebilirsiniz. “Hesabımı sil” ile Yachting Master hesabınız hemen silinir ve oturumunuz kapanır.")) + '</p>' +
+      '<div class="btns" style="justify-content:flex-start">' + (a.kaynak === "web" ? '<button class="btn pri" id="hesYonet">' + esc(t("Aboneliği yönet")) + '</button>' : "") + '<a class="btn" href="mailto:destek@yachtingmaster.com?subject=' + encodeURIComponent("Abonelik / Subscription") + '">' + esc(t("Destek ve abonelik")) + '</a><button class="btn danger" id="hesapSilAc">' + esc(t("Hesabımı sil")) + '</button></div></div>';
     return h;
   }
   function openYKisi(eposta) {
@@ -1800,7 +1838,7 @@
       '<div class="field"><label for="y_paket">' + esc(t("Paket")) + '</label><select id="y_paket"><option value="">' + esc(t("Pro (varsayılan)")) + '</option>' + ["ucretsiz", "basic", "pro", "fleet"].map(k => '<option value="' + k + '"' + (K.paketKodu(v.paket) === k ? " selected" : "") + '>' + esc(PAKET_ADI()[k]) + '</option>').join("") + '</select></div>' +
       '<div class="field"><label for="y_donem">' + esc(t("Dönem")) + '</label><select id="y_donem"><option value="">—</option><option value="aylik"' + (v.donem === "aylik" ? " selected" : "") + '>' + esc(t("Aylık")) + '</option><option value="yillik"' + (v.donem === "yillik" ? " selected" : "") + '>' + esc(t("Yıllık")) + '</option></select></div>' +
       '<div class="field full"><label for="y_mesaj">' + esc(t("Kişiye gösterilecek not (erişim kapalıyken)")) + '</label><input id="y_mesaj" maxlength="500" value="' + esc(v.mesaj || "") + '" placeholder="' + esc(t("Örn. Ödeme bekleniyor.")) + '"></div>' +
-      '<div class="field full"><label for="y_not">' + esc(t("Kendi notunuz (yalnızca siz görürsünüz)")) + '</label><input id="y_not" maxlength="500" value="' + esc(v.not || "") + '" placeholder="' + esc(t("Örn. tekne adı, aylık")) + '"></div>' +
+      '<div class="field full"><label for="y_not">' + esc(t("Kendi notunuz (yalnızca siz görürsünüz)")) + '</label><input id="y_not" maxlength="500" value="' + esc(v.not || "") + '" placeholder="' + esc(t("Örn. M/Y Mavi Rüzgâr, aylık")) + '"></div>' +
       '</div><div class="err-t" id="yerr"></div><div class="acts">' + (x ? '<button type="button" class="btn danger" id="ySil" data-eposta="' + esc(x.eposta) + '">' + esc(t("Kaydı sil")) + '</button>' : "") + '<div class="r"><button type="button" class="btn" id="closeSheet">' + esc(t("Vazgeç")) + '</button><button type="submit" class="btn pri" id="yKaydet">' + esc(t("Kaydet")) + '</button></div></div></form></div>';
     S.yKisi = x ? x.eposta : "";
   }
@@ -1863,13 +1901,13 @@
     const b = S.senk || {};
     const ogeler = [["ana", "ev", t("Ana sayfa")], ["list", "liste", t("Jurnal")], ["fisler", "foto", t("Fiş fotoğrafları")], ["sum", "ozet", t("Özet")], ["rapor", "rapor", t("Raporlar")], ["hesaplar", "kart", t("Hesaplar ve kartlar")], ["tekne", "tekne", t("Tekne bilgileri")], ["tekneler", "tekne", t("Tekneler")], ["sirket", "ozet", t("Şirket paneli")],
       ["hesap", "bulut", t("Google hesabı ve eşitleme")], ["excel", "excel", t("Excel’den içe aktar")], ["yedek", "yedek", t("Yedekler")], ["ayar", "ayar", t("Ayarlar")],
-      ["#kilavuz", "kitap", t("Kullanım kılavuzu")], ["#yasal", "yasal", t("Yasal bilgiler")]];
-    if (b.bagli && b.lisansAcik) ogeler.splice(4, 0, ["hesabim", "kisi", t("Hesabım ve abonelik")]);
+      ["#anasayfa", "ev", t("Tanıtım ve paketler")], ["#kilavuz", "kitap", t("Kullanım kılavuzu")], ["#yasal", "yasal", t("Yasal bilgiler")]];
+    if (b.bagli && b.lisansAcik) ogeler.splice(4, 0, ["hesabim", "kisi", MAGAZA() ? t("Hesabım") : t("Hesabım ve abonelik")]);
     if (b.lisans && b.lisans.yonetici) ogeler.splice(3, 0, ["yonetim", "kisiler", t("Yönetim merkezi")]);
     if (b.bagli) ogeler.push(["#cikis", "cikis", t("Oturumu kapat")]);
-    $("#sheetHost").innerHTML = '<div class="scrim cekmece" id="scrim"><nav class="drawer" aria-label="' + esc(t("Menü")) + '"><div class="dbas"><img src="ikon.png" alt=""><div><b>Yachting Jurnal</b><span>' + esc(S.set.name || "") + '</span>' + (b.bagli && b.hesap ? '<span class="dhesap">' + esc(b.hesap) + '</span>' : "") + (erisimSatiri() ? '<span class="dhesap">' + esc(erisimSatiri()) + '</span>' : "") + '</div></div>' +
+    $("#sheetHost").innerHTML = '<div class="scrim cekmece" id="scrim"><nav class="drawer" aria-label="' + esc(t("Menü")) + '"><div class="dbas"><img src="ikon.png" alt=""><div><b>Yachting Master</b><span>' + esc(S.set.name || "") + '</span>' + (b.bagli && b.hesap ? '<span class="dhesap">' + esc(b.hesap) + '</span>' : "") + (erisimSatiri() ? '<span class="dhesap">' + esc(erisimSatiri()) + '</span>' : "") + '</div></div>' +
       ogeler.map(([k, i, l]) => '<button type="button" class="ditem' + (k === S.tab ? " on" : "") + '" data-menu="' + k + '">' + mik(i) + '<span>' + esc(l) + '</span></button>').join("") +
-      '<div class="dsurum">Yachting Jurnal ' + esc(SURUM) + '</div></nav></div>';
+      '<div class="dsurum">Yachting Master ' + esc(SURUM) + '</div></nav></div>';
   }
   window.KJgit = k => menuSec(k === "io" ? "tum" : k);
   function yeniTekneAc() {
@@ -1879,6 +1917,7 @@
   window.KJtekne = () => openTekne();   // used by the tests to open the boat form   // used by the tests to open a page directly
   function menuSec(k) {
     closeSheet();
+    if (k === "#anasayfa") { if (K.anasayfa) { S.anasayfa = { girisli: true, donem: "aylik" }; render(); window.scrollTo({ top: 0 }); } return; }
     if (k === "#kilavuz") { openDoc("kilavuz"); return; }
     if (k === "#yasal") { openTerms("view"); return; }
     if (k === "#cikis") { openSenkOff(); return; }
@@ -1903,24 +1942,24 @@
     let h = '<div class="panel" id="senkPanel"><h3>' + esc(t("Google Drive eşitleme")) + '</h3>';
     if (!b.hazir) return h + '<p class="lead" style="margin:0">' + esc(t("Bu sürümde Google Drive eşitlemesi henüz etkin değil.")) + '</p></div>';
     if (b.bagli) {
-      h += '<p class="lead">' + esc(t("Kayıtlarınız ve fiş fotoğrafları, Google Drive’ınızdaki “Kasa Jurnali” klasörü üzerinden diğer cihazlarınızla kendiliğinden eşitlenir. İnternet yokken yapılan değişiklikler, bağlantı gelince gönderilir. Bu klasörü silmeyin ve adını değiştirmeyin.")) + '</p><p class="small">' + esc(t("Fiş fotoğraflarının ve raporların okunur kopyaları Drive’ınızda “Yachting Jurnal” klasöründe tekne ve aya göre ayrılır. Bu klasörü uygulama yönetir: içindekileri başka klasöre taşımayın. Klasörü paylaşırsanız bütün fişler paylaşılmış olur. Kendiniz açtığınız “Yachting Jurnal” klasörünü uygulama göremez; ayrı bir klasör açar. iPhone’da PDF raporlar Drive’a otomatik kaydedilmez, Excel raporları kaydedilir.")) + '</p>' +
+      h += '<p class="lead">' + esc(t("Kayıtlarınız ve fiş fotoğrafları, Google Drive’ınızdaki “Yachting Master” klasörü üzerinden diğer cihazlarınızla kendiliğinden eşitlenir. İnternet yokken yapılan değişiklikler, bağlantı gelince gönderilir. Bu klasörü silmeyin ve adını değiştirmeyin.")) + '</p><p class="small">' + esc(t("Fiş fotoğraflarının ve raporların okunur kopyaları Drive’ınızda “Yachting Master Archive” klasöründe tekne ve aya göre ayrılır. Bu klasörü uygulama yönetir: içindekileri başka klasöre taşımayın. Klasörü paylaşırsanız bütün fişler paylaşılmış olur. Kendiniz açtığınız “Yachting Master Archive” klasörünü uygulama göremez; ayrı bir klasör açar. iPhone’da PDF raporlar Drive’a otomatik kaydedilmez, Excel raporları kaydedilir.")) + '</p>' +
         '<div class="kv senkkv"><span>' + esc(t("Bağlı hesap")) + '</span><b>' + esc(b.hesap || (b.lisans && b.lisans.hesap) || t("Google hesabı")) + '</b><span>' + esc(t("Durum")) + '</span><b>' + esc(senkDurumMetni(b)) + '</b>' + (erisimSatiri() ? '<span>' + esc(t("Kullanım")) + '</span><b>' + esc(erisimSatiri()) + '</b>' : "") + '</div>' +
-        (b.durum === "hata" && b.hata ? '<p class="err-t" style="margin:8px 0 0">' + esc(b.hata) + '</p>' : "") +
+        (window.KJDriveIzin ? KJDriveIzin.hataKutusu(b) : (b.durum === "hata" && b.hata ? '<p class="err-t" style="margin:8px 0 0">' + esc(b.hata) + '</p>' : "")) +
         '<div class="btns" style="justify-content:flex-start;margin-top:12px"><button class="btn pri" id="senkNow"' + (b.calisiyor ? " disabled" : "") + '>' + esc(t("Şimdi eşitle")) + '</button><button class="btn" id="senkOff">' + esc(b.zorunlu ? t("Oturumu kapat") : t("Bağlantıyı kes")) + '</button></div>';
     } else if (S.gbag) {
       h += gAkisHTML(S.gbag);
     } else {
-      h += '<p class="lead">' + esc(t("Telefonda ve bilgisayarda aynı defteri kullanmak için Google hesabınızı bağlayın. Kayıtlar Google Drive’ınızdaki “Kasa Jurnali” klasöründe tutulur; Drive’daki diğer dosyalarınıza erişilmez.")) + '</p>' +
+      h += '<p class="lead">' + esc(t("Telefonda ve bilgisayarda aynı defteri kullanmak için Google hesabınızı bağlayın. Kayıtlar Google Drive’ınızdaki “Yachting Master” klasöründe tutulur; Drive’daki diğer dosyalarınıza erişilmez.")) + '</p>' +
         '<div class="btns" style="justify-content:flex-start"><button class="btn pri" id="gBagla">' + esc(t("Google hesabını bağla")) + '</button></div>' +
-        '<p class="small" style="margin:10px 0 0">' + esc(t("Eşitleme isteğe bağlıdır. Bağlamazsanız kayıtlarınız yalnızca bu cihazda kalır.")) + '</p>';
+        (window.KJDriveIzin ? KJDriveIzin.ipucu() : "") + '<p class="small" style="margin:10px 0 0">' + esc(t("Eşitleme isteğe bağlıdır. Bağlamazsanız kayıtlarınız yalnızca bu cihazda kalır.")) + '</p>';
     }
     return h + '</div>';
   }
   function gAkisHTML(G) {
     return '<ol class="gsteps"><li>' + esc(t("Bu telefonda ya da herhangi bir bilgisayarda şu adresi açın:")) + ' <a href="' + esc(G.adres) + '" target="_blank" rel="noopener"><b>' + esc(G.adres.replace(/^https?:\/\/(www\.)?/, "")) + '</b></a></li>' +
       '<li>' + esc(t("Şu kodu yazın:")) + '<span class="gkod" id="gKod">' + esc(G.kod) + '</span><button type="button" class="btn sm" id="gKopya">' + esc(t("Kodu kopyala")) + '</button></li>' +
-      '<li>' + esc(t("Google hesabınızı seçin ve Yachting Jurnal’e izin verin. Bu ekran kendiliğinden devam eder.")) + '</li></ol>' +
-      '<p class="small" id="gDurum"><span class="spin"></span>' + esc(G.mesaj || t("Onay bekleniyor…")) + '</p>' +
+      '<li>' + esc(t("Google hesabınızı seçin ve Yachting Master’a izin verin. Bu ekran kendiliğinden devam eder.")) + '</li></ol>' +
+      (window.KJDriveIzin ? KJDriveIzin.ipucu() : "") + '<p class="small" id="gDurum"><span class="spin"></span>' + esc(G.mesaj || t("Onay bekleniyor…")) + '</p>' +
       '<div class="btns" style="justify-content:flex-start"><button class="btn" id="gVazgec">' + esc(t("Vazgeç")) + '</button></div>';
   }
   function updSenk() {
@@ -1955,8 +1994,9 @@
     G.t = setTimeout(gBekle, G.aralik * 1000);
   }
   // online payment: the checkout runs on the website (Paddle), opened in the browser with the Google account filled in
-  const odemeAdresi = (paket, donem, eposta) => "https://yachtingjurnal.com/odeme.html?paket=" + encodeURIComponent(paket) + "&donem=" + donem + "&eposta=" + encodeURIComponent(eposta || "");
+  const odemeAdresi = (paket, donem, eposta) => "https://yachtingmaster.com/odeme.html?paket=" + encodeURIComponent(paket) + "&donem=" + donem + "&eposta=" + encodeURIComponent(eposta || "");
   async function abonelikYonet(b) {
+    if (MAGAZA()) return;   // store mode: no payment portal
     b.disabled = true;
     try { const r = await KJSenk.yonetim({ islem: "abonelikYonet" }); if (r.adres) window.open(r.adres, "_blank", "noopener"); }
     catch (e) { toast(e.message); }
@@ -1966,8 +2006,8 @@
   function openHesapSil() {
     const V = (S.hes && S.hes.veri) || {};
     $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(t("Hesabınız silinsin mi?")) + '</h3><div class="info">' +
-      '<p>' + esc(t("{hesap} hesabının Yachting Jurnal kaydı silinir: e-posta adresiniz, giriş bilgileriniz, paketiniz ve kalan süreniz. Bu işlem geri alınamaz; ödenmiş bir aboneliğiniz varsa kalan süresi de kaybolur.", { hesap: V.hesap || "" })) + '</p>' +
-      '<p>' + esc(t("Kasa kayıtlarınız ve fişleriniz silinmez: bu cihazda ve Google Drive’ınızdaki “Kasa Jurnali” klasöründe kalır. Onları isterseniz önce dışa aktarın, sonra kendiniz silin.")) + '</p>' +
+      '<p>' + esc(t("{hesap} hesabının Yachting Master kaydı silinir: e-posta adresiniz, giriş bilgileriniz, paketiniz ve kalan süreniz. Bu işlem geri alınamaz; ödenmiş bir aboneliğiniz varsa kalan süresi de kaybolur.", { hesap: V.hesap || "" })) + '</p>' +
+      '<p>' + esc(t("Kasa kayıtlarınız ve fişleriniz silinmez: bu cihazda ve Google Drive’ınızdaki “Yachting Master” klasöründe kalır. Onları isterseniz önce dışa aktarın, sonra kendiniz silin.")) + '</p>' +
       '<p class="small">' + esc(t("Yasal yükümlülük gereği ödeme kayıtları saklanır; ücretsiz denemenin yeniden başlamaması için e-postanızın geri çevrilemez bir özeti 2 yıl tutulur.")) + '</p></div>' +
       '<div class="err-t" id="hsErr"></div><div class="acts"><div class="r"><button type="button" class="btn" id="closeSheet">' + esc(t("Vazgeç")) + '</button><button type="button" class="btn danger" id="hesapSilOk">' + esc(t("Hesabımı kalıcı olarak sil")) + '</button></div></div></div></div>';
   }
@@ -1981,7 +2021,7 @@
   }
   function openSenkOff() {
     const zor = S.senk && S.senk.zorunlu;
-    $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(zor ? t("Oturum kapatılsın mı?") : t("Google Drive bağlantısı kesilsin mi?")) + '</h3><div class="info"><p>' + esc(zor ? t("Bu cihazdaki kayıtlar silinmez. Yeniden oturum açtığınızda kaldığınız yerden devam edersiniz. Diğer cihazlarınız ve Google Drive’daki kopya etkilenmez.") : t("Bu cihazdaki kayıtlar silinmez; bundan sonra yalnızca bu cihazda kalır. Diğer cihazlarınız ve Google Drive’daki kopya etkilenmez.")) + '</p><p class="small">' + esc(t("Drive’daki kopyayı tamamen silmek için oturumu kapattıktan sonra Google Drive’daki “Kasa Jurnali” klasörünü silin.")) + '</p></div>' +
+    $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(zor ? t("Oturum kapatılsın mı?") : t("Google Drive bağlantısı kesilsin mi?")) + '</h3><div class="info"><p>' + esc(zor ? t("Bu cihazdaki kayıtlar silinmez. Yeniden oturum açtığınızda kaldığınız yerden devam edersiniz. Diğer cihazlarınız ve Google Drive’daki kopya etkilenmez.") : t("Bu cihazdaki kayıtlar silinmez; bundan sonra yalnızca bu cihazda kalır. Diğer cihazlarınız ve Google Drive’daki kopya etkilenmez.")) + '</p><p class="small">' + esc(t("Drive’daki kopyayı tamamen silmek için oturumu kapattıktan sonra Google Drive’daki “Yachting Master” klasörünü silin.")) + '</p></div>' +
       '<div class="acts"><div class="r"><button type="button" class="btn" id="closeSheet">' + esc(t("Vazgeç")) + '</button><button type="button" class="btn danger" id="senkOffOk">' + esc(zor ? t("Oturumu kapat") : t("Bağlantıyı kes")) + '</button></div></div></div></div>';
   }
   // the user is typing in a box on the page (a reload would wipe what was typed)
@@ -1993,6 +2033,9 @@
       ortam: WEB ? "web" : "pc", api, ham, fotoURL, cihaz: WEB ? "iPhone" : "PC", surum: SURUM,
       onDurum: b => {
         const once = S.senk; S.senk = b; updSenk();
+        // the sign-in toast ("Google Drive bağlandı…") must not stay on screen next to the missing-permission error
+        if (b && b.durum === "hata" && b.kod === "izin" && (!once || once.kod !== "izin")) { const th = $("#toastHost"); if (th) th.innerHTML = ""; }
+        planKontrol();
         if (!once || once.bagli !== b.bagli || once.hazir !== b.hazir || once.durum !== b.durum || once.calisiyor !== b.calisiyor || once.izinli !== b.izinli || once.lisansHata !== b.lisansHata || JSON.stringify(once.lisans) !== JSON.stringify(b.lisans)) senkPanelYenile();
         if (S.kurulumBekle && b.bagli && b.izinli && !b.calisiyor && b.durum !== "calisiyor") {
           S.kurulumBekle = false;
@@ -2036,13 +2079,13 @@
     if (WEB) return;
     try { S.guncel = simdi ? await api("api/guncelleme/denetle", { method: "POST" }) : await api("api/guncelleme"); }
     catch (e) { if (simdi) toast(e.message); return; }
-    if (simdi) toast(S.guncel && S.guncel.yeni ? t("Yeni sürüm var: {surum}", { surum: S.guncel.yeni.surum }) : t("Yachting Jurnal güncel ({surum}).", { surum: SURUM }));
+    if (simdi) toast(S.guncel && S.guncel.yeni ? t("Yeni sürüm var: {surum}", { surum: S.guncel.yeni.surum }) : t("Yachting Master güncel ({surum}).", { surum: SURUM }));
     if (!modalOpen() && !yazarken()) render();
   }
   function openGuncelle() {
     const y = S.guncel && S.guncel.yeni; if (!y) return;
     const not = y.notlar ? (y.notlar[K.lang] || (K.lang !== "tr" && y.notlar.en) || y.notlar.tr || "") : "";
-    $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh" id="gunSheet"><h3 id="sh">' + esc(t("Yachting Jurnal {surum}", { surum: y.surum })) + '</h3><div class="info">' + (not ? '<p>' + esc(not) + '</p>' : "") + '<p>' + esc(t("Yeni sürüm indirilip kurulacak. Program birkaç saniye kapanıp yeniden açılır; kayıtlarınıza ve ayarlarınıza dokunulmaz.")) + '</p></div><div class="err-t" id="gerr"></div>' +
+    $("#sheetHost").innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh" id="gunSheet"><h3 id="sh">' + esc(t("Yachting Master {surum}", { surum: y.surum })) + '</h3><div class="info">' + (not ? '<p>' + esc(not) + '</p>' : "") + '<p>' + esc(t("Yeni sürüm indirilip kurulacak. Program birkaç saniye kapanıp yeniden açılır; kayıtlarınıza ve ayarlarınıza dokunulmaz.")) + '</p></div><div class="err-t" id="gerr"></div>' +
       '<div class="acts"><div class="r"><button type="button" class="btn" id="closeSheet">' + esc(t("Sonra")) + '</button><button type="button" class="btn pri" id="guncelOk">' + esc(t("Şimdi güncelle")) + '</button></div></div></div></div>';
   }
   async function guncelKur(btn) {
@@ -2051,13 +2094,18 @@
       await api("api/guncelle", { method: "POST" });
       $("#gunSheet").innerHTML = '<div class="done"><span class="oi x">↻</span><div><h3 style="margin-bottom:6px">' + esc(t("Güncelleniyor…")) + '</h3><div class="info"><p>' + esc(t("Program kapanıp yeni sürümle yeniden açılacak. Bu pencere kendiliğinden kapanır.")) + '</p></div></div></div>';
       setTimeout(() => { try { window.close(); } catch (e) { } }, 2500);
-    } catch (e) { btn.disabled = false; btn.textContent = t("Yeniden dene"); const r = $("#gerr"); if (r) r.textContent = e.message; }
+    } catch (e) {
+      btn.disabled = false; btn.textContent = t("Yeniden dene"); const r = $("#gerr"); if (r) r.textContent = e.message;
+      // Windows refused to start the downloaded installer: plain step-by-step help (guncel-yonerge.js)
+      const gy = K.guncelYonerge;
+      if (gy && gy.algila(e) && gy.goster($("#gunSheet"), e, () => api("api/guncelle/klasor", { method: "POST" }).catch(x => toast(x.message)), { indir: S.guncel && S.guncel.indir, kok: S.guncel && S.guncel.kok })) { if (r) r.textContent = ""; btn.hidden = true; }
+    }
   }
 
   /* ---------------- iPhone: app start, updates, files ---------------- */
   async function swHazir() {
     if (!WEB) return;
-    if (!("serviceWorker" in navigator)) throw new Error(t("Bu tarayıcı Yachting Jurnal’i çalıştıramıyor. iPhone’da Safari ile açın."));
+    if (!("serviceWorker" in navigator)) throw new Error(t("Bu tarayıcı Yachting Master’ı çalıştıramıyor. iPhone’da Safari ile açın."));
     const reg = await navigator.serviceWorker.register("sw.js");
     if (!navigator.serviceWorker.controller) {
       await navigator.serviceWorker.ready;
@@ -2078,8 +2126,8 @@
   const kurulu = () => navigator.standalone === true || !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   const PAYLAS = '<svg class="ik" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 10H5v11h14V10h-2"/></svg>';
   function openKurulum(sonra) {
-    $("#sheetHost").innerHTML = '<div class="scrim" id="kurScrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(t("Yachting Jurnal’i ana ekrana ekleyin")) + '</h3>' +
-      '<ol class="gsteps"><li>' + esc(t("Safari’nin alt çubuğundaki Paylaş düğmesine dokunun:")) + ' ' + PAYLAS + '</li><li>' + esc(t("Listeden “Ana Ekrana Ekle”yi seçin, sonra “Ekle”ye dokunun.")) + '</li><li>' + esc(t("Yachting Jurnal’i bundan sonra ana ekrandaki simgesinden açın. İnternet olmadan da çalışır.")) + '</li></ol>' +
+    $("#sheetHost").innerHTML = '<div class="scrim" id="kurScrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(t("Yachting Master’ı ana ekrana ekleyin")) + '</h3>' +
+      '<ol class="gsteps"><li>' + esc(t("Safari’nin alt çubuğundaki Paylaş düğmesine dokunun:")) + ' ' + PAYLAS + '</li><li>' + esc(t("Listeden “Ana Ekrana Ekle”yi seçin, sonra “Ekle”ye dokunun.")) + '</li><li>' + esc(t("Yachting Master’ı bundan sonra ana ekrandaki simgesinden açın. İnternet olmadan da çalışır.")) + '</li></ol>' +
       '<p class="small">' + esc(t("Kayıtlar, ana ekrana eklenen uygulamanın kendi deposunda saklanır. Bu Safari sekmesinde girilen kayıtlar oraya geçmez; bu yüzden önce uygulamayı ekleyin.")) + '</p>' +
       '<div class="acts"><button type="button" class="btn" id="kurGec">' + esc(t("Safari’de devam et")) + '</button></div></div></div>';
     $("#kurGec").onclick = () => { $("#sheetHost").innerHTML = ""; sonra(); };
@@ -2120,7 +2168,11 @@
   }
   async function reload() { if (window.KJ_FILO) { await KJ_FILO.listeAl(); KJ_FILO.yenile(); } const d = await api("api/veri"); applyData(d); render(); if (S.terms) renderTerms(); }
   async function ping() {
+    // T-H1-2: on the iPhone an api call can wait up to ~15 s for the service worker; pings must not pile up meanwhile
+    if (S._pingSuruyor) return;
+    S._pingSuruyor = true;
     try { const r = await api("api/ping"); if (r && (r.rev !== S.rev || (r.trev != null && r.trev !== S.filoRev) || S._pending) && !S.saving) { if (yazarken()) S._pending = true; else { S._pending = false; await reload(); } } } catch (e) { render(); }
+    finally { S._pingSuruyor = false; }
   }
 
   /* ---------------- events ---------------- */
@@ -2133,7 +2185,6 @@
     if (mustAccept()) return;
     if (window.KJ_FILO && KJ_FILO.tikla(t0)) return;   // Tekneler and Şirket paneli (tekne.js)
     if (t0.closest("#menuBtn")) { openMenu(); return; }
-    if (t0.closest("#muzikBtn")) { muzikAcKapa(); return; }
     const mo2 = t0.closest("[data-menu]"); if (mo2) { menuSec(mo2.dataset.menu); return; }
     if (t0.closest("#erisimDene")) { const b = t0.closest("#erisimDene"); b.disabled = true; KJSenk.lisansDenetle().then(() => { render(); const k = S.senk && S.senk.izinli; if (k) KJSenk.esitle(); else toast(t("Erişim hâlâ kapalı.")); }); return; }
     if (t0.closest("#erisimYedek")) { backupNow(); return; }
@@ -2153,6 +2204,7 @@
     const rp = t0.closest("[data-rapor]"); if (rp) { S.period = rp.dataset.ay; render(); openExport(); const r = document.querySelector('input[name="fmt"][value="' + rp.dataset.rapor + '"]'); if (r) r.checked = true; return; }
     if (t0.closest("#senkBtn")) { S.tab = "hesap"; render(); window.scrollTo({ top: 0 }); return; }
     if (t0.closest("#gBagla")) { gBagla(t0.closest("#gBagla")); return; }
+    if (t0.closest("#driveIzinVer")) { const b = t0.closest("#driveIzinVer"); b.disabled = true; KJDriveIzin.ver().then(() => gBagla()).catch(e => { b.disabled = false; toast(e.message); }); return; }
     if (t0.closest("#gKopya")) { const k = S.gbag && S.gbag.kod; if (k && navigator.clipboard) navigator.clipboard.writeText(k).then(() => toast(t("Kod kopyalandı."))).catch(() => { }); return; }
     if (t0.closest("#gVazgec")) { if (S.gbag) clearTimeout(S.gbag.t); S.gbag = null; senkPanelYenile(); return; }
     if (t0.closest("#senkNow")) { KJSenk.esitle(); return; }
@@ -2378,70 +2430,6 @@
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) basliklar(n); else if (n.nodeType === 3 && n.parentElement && n.parentElement.closest(BASLIK)) { const v = basHarfli(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } })
     .observe(document.body, { childList: true, subtree: true });
 
-  /* ---------------- background music: quiet, one 96 s period looped without a seam; on/off remembered on this device ----------------
-     Played through Web Audio (the volume of an <audio> element cannot be lowered on the iPhone). The file holds the loop plus its
-     first 3 s, and exactly one period (1 s – 97 s) is looped, so the MP3's own padding never falls inside the loop. */
-  const MUZIK_SES = 0.07;   // very quiet: a background, not a tune to listen to
-  const MUZIK = { ctx: null, tampon: null, kaynak: null, kazanc: null, yukleniyor: null, acik: (() => { try { return localStorage.getItem("kj-muzik") !== "0"; } catch (e) { return true; } })() };
-  function muzikHazirla() {
-    if (MUZIK.tampon || MUZIK.yukleniyor) return MUZIK.yukleniyor || Promise.resolve();
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return Promise.resolve();
-    MUZIK.ctx = MUZIK.ctx || new AC();
-    MUZIK.yukleniyor = fetch("fon.mp3").then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
-      .then(b => new Promise((ok, red) => MUZIK.ctx.decodeAudioData(b, ok, red))).then(t => { MUZIK.tampon = t; })
-      .catch(e => { console.warn("fon müziği:", e && e.message); }).finally(() => { MUZIK.yukleniyor = null; });
-    return MUZIK.yukleniyor;
-  }
-  function muzikBaslat() {
-    if (!MUZIK.acik || !MUZIK.tampon || MUZIK.kaynak) return;
-    const c = MUZIK.ctx, k = c.createBufferSource(), g = c.createGain();
-    k.buffer = MUZIK.tampon; k.loop = true; k.loopStart = 1; k.loopEnd = Math.min(97, MUZIK.tampon.duration);
-    g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(MUZIK_SES, c.currentTime + 4);
-    k.connect(g); g.connect(c.destination); k.start(0, 1);
-    MUZIK.kaynak = k; MUZIK.kazanc = g;
-  }
-  function muzikDurdur() {
-    const k = MUZIK.kaynak, g = MUZIK.kazanc, c = MUZIK.ctx;
-    if (!k) return;
-    MUZIK.kaynak = null;
-    const s = c.currentTime;
-    g.gain.cancelScheduledValues(s); g.gain.setValueAtTime(g.gain.value, s); g.gain.linearRampToValueAtTime(0, s + 0.8);
-    k.stop(s + 0.85);
-  }
-  function muzikDugme() {
-    const b = $("#muzikBtn"); if (!b) return;
-    b.setAttribute("aria-pressed", String(MUZIK.acik)); b.classList.toggle("kapali", !MUZIK.acik);
-    b.title = MUZIK.acik ? t("Fon müziğini kapat") : t("Fon müziğini aç");
-  }
-  async function muzikAcKapa() {
-    MUZIK.acik = !MUZIK.acik;
-    try { localStorage.setItem("kj-muzik", MUZIK.acik ? "1" : "0"); } catch (e) { }
-    muzikDugme();
-    if (!MUZIK.acik) { muzikDurdur(); return; }
-    await muzikHazirla();
-    if (MUZIK.ctx && MUZIK.ctx.state === "suspended") await MUZIK.ctx.resume().catch(() => { });
-    muzikBaslat();
-  }
-  function muzikKur() {
-    muzikDugme();
-    if (MUZIK.acik) muzikHazirla().then(muzikBaslat);
-    // the iPhone (and a browser without the program's window) lets sound start only after a touch or a key
-    const ilk = e => {
-      if (e.target && e.target.closest && e.target.closest("#muzikBtn")) return;   // the button decides by itself
-      document.removeEventListener("pointerdown", ilk, true); document.removeEventListener("keydown", ilk, true);
-      if (MUZIK.acik && MUZIK.ctx && MUZIK.ctx.state === "suspended") MUZIK.ctx.resume().then(muzikBaslat).catch(() => { });
-    };
-    document.addEventListener("pointerdown", ilk, true); document.addEventListener("keydown", ilk, true);
-    // quiet while the program is in the background, back when it returns
-    document.addEventListener("visibilitychange", () => {
-      if (!MUZIK.ctx) return;
-      if (document.visibilityState === "hidden") MUZIK.ctx.suspend().catch(() => { });
-      else if (MUZIK.acik) MUZIK.ctx.resume().catch(() => { });
-    });
-  }
-  window.KJmuzik = () => ({ acik: MUZIK.acik, yuklendi: !!MUZIK.tampon, caliyor: !!MUZIK.kaynak, durum: MUZIK.ctx ? MUZIK.ctx.state : "" });   // for the tests
-
   /* ---------------- start ---------------- */
   (async () => {
     saatYaz(); setInterval(saatYaz, 1000);
@@ -2451,9 +2439,15 @@
     catch (e) { S.mode = "error"; S.bootErr = e.message; }
     render();
     const basla = () => { if (S.mode === "live" && needTerms()) openTerms("accept"); else if (S.mode === "live") senkKur(); };
-    if (S.mode === "live" && WEB && IOS && !kurulu() && !S.items.length) openKurulum(basla); else basla();
+    const devam = () => { if (S.mode === "live" && WEB && IOS && !kurulu() && !S.items.length) openKurulum(basla); else basla(); };
+    if (K.anasayfa) K.anasayfa.kur({
+      durum: () => S.anasayfa, yenile: () => render(), bagli: () => !!(S.senk && S.senk.bagli), kapat: closeSheet,
+      devam: () => { S.anasayfa = null; S._planAkis = true; render(); devam(); },      // home page -> the old start: terms -> Google sign-in -> (plan choice) -> book
+      jurnal: () => { S.anasayfa = null; render(); window.scrollTo({ top: 0 }); },
+      ode: (kod, donem) => { const h = S.senk && S.senk.bagli && S.senk.hesap; if (h && !MAGAZA()) window.open(odemeAdresi(kod, donem, h), "_blank", "noopener"); }
+    });
+    if (S.mode === "live" && await anasayfaGerekli()) { if ($("#paraKart")) $("#sheetHost").innerHTML = ""; S.anasayfa = { donem: "aylik", acik: false }; render(); } else devam();   // the currency card of the first render waits until after the home page
     setInterval(ping, 10000); setInterval(paraKartDenetle, 1500);
-    if (S.mode === "live") muzikKur();
     if (S.mode === "live") { kurYukle(); setInterval(kurYukle, 60e3); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kurYukle(); }); }
     if (S.mode === "live" && !WEB) { setTimeout(() => guncelDenetle(false), 12000); setInterval(() => guncelDenetle(false), 3600e3); }
   })();

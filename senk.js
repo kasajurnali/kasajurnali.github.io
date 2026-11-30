@@ -1,6 +1,6 @@
-/* Yachting Jurnal — Google Drive synchronisation. The same engine runs in the computer program and on the iPhone.
+/* Yachting Master — Google Drive synchronisation. The same engine runs in the computer program and on the iPhone.
    The book is kept as one file (kasa-verisi.json) and the receipt photos as foto-<id>.jpg in the program's own
-   "Kasa Jurnali" folder in the user's Google Drive. The program asks only for "drive.file": it sees the files it
+   "Yachting Master" folder in the user's Google Drive. The program asks only for "drive.file": it sees the files it
    created itself and nothing else in Drive. (Google does not accept "drive.appdata" for this sign-in method.)
    Every device keeps its full copy; a synchronisation merges this device's copy with the one in Drive
    (KJ.birlestir: newest version of each entry and setting wins, deletions are remembered) and writes the
@@ -11,7 +11,8 @@
   // Several boats (tekne.js): the first boat's book stays kasa-verisi.json; further boats are kasa-verisi-<id>.json;
   // the list of boats and the company's details are tekneler.json. Every boat is merged on its own with KJ.birlestir.
   const INDEKS = "tekneler.json", ANA = "ana";
-  const DOSYA = "kasa-verisi.json", KLASOR = "Kasa Jurnali", KLASOR_TUR = "application/vnd.google-apps.folder";
+  const DOSYA = "kasa-verisi.json", KLASOR = "Yachting Master", KLASOR_TUR = "application/vnd.google-apps.folder";
+  const KLASOR_ESKI = "Kasa Jurnali";   // [eski-ad] the data folder before the brand change: found by name and renamed (its id and files stay)
   const enc = encodeURIComponent;
   const O = {};                 // set by kur(): ortam, api, ham, fotoURL, cihaz, onDurum, onYerelDegisti, onBilgi
   const S = { hazir: false, bagli: false, hesap: "", durum: "kapali", hata: "", kod: "", son: null, calisiyor: false, tekrar: false,
@@ -194,12 +195,21 @@
     const s = "kj" + Math.random().toString(36).slice(2) + Date.now().toString(36);
     return { govde: new Blob(["--" + s + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + s + "\r\nContent-Type: " + tur + "\r\n\r\n", govde, "\r\n--" + s + "--"]), tur: "multipart/related; boundary=" + s };
   }
-  // the "Kasa Jurnali" folder in Drive (the oldest one, if two devices happened to create one at the same time)
+  // the "Yachting Master" folder in Drive (the oldest one, if two devices happened to create one at the same time).
+  // A folder that still has the name from before the brand change is renamed (once; its records and photos stay in it).
+  // only a folder the user OWNS: another user of the app could share a folder of the same name ("shared with me" is in spaces=drive);
+  // the book must never be written into, nor a foreign folder renamed (security review of the brand change)
+  const klasorAra = async ad => (await gjson("GET", "drive/v3/files?spaces=drive&pageSize=10&orderBy=createdTime&q=" + enc("name='" + ad + "' and mimeType='" + KLASOR_TUR + "' and 'me' in owners and trashed=false") + "&fields=" + enc("files(id,createdTime)"))).files || [];
   async function klasor() {
     if (S.klasorId) return S.klasorId;
-    const l = (await gjson("GET", "drive/v3/files?spaces=drive&pageSize=10&orderBy=createdTime&q=" + enc("name='" + KLASOR + "' and mimeType='" + KLASOR_TUR + "' and trashed=false") + "&fields=" + enc("files(id,createdTime)"))).files || [];
+    const l = await klasorAra(KLASOR);
     if (l.length) return (S.klasorId = l[0].id);
-    const y = await (await istekOk("POST", "drive/v3/files?fields=id", JSON.stringify({ name: KLASOR, mimeType: KLASOR_TUR, description: "Yachting Jurnal kayıtları ve fiş fotoğrafları. Silmeyin ya da adını değiştirmeyin." }), "application/json")).json();
+    const eski = await klasorAra(KLASOR_ESKI);
+    if (eski.length) {
+      try { await istekOk("PATCH", "drive/v3/files/" + eski[0].id + "?fields=id", JSON.stringify({ name: KLASOR }), "application/json"); } catch (e) { /* it keeps working under its old name; renamed on a later synchronisation */ }
+      return (S.klasorId = eski[0].id);
+    }
+    const y = await (await istekOk("POST", "drive/v3/files?fields=id", JSON.stringify({ name: KLASOR, mimeType: KLASOR_TUR, description: "Yachting Master kayıtları ve fiş fotoğrafları. Silmeyin ya da adını değiştirmeyin." }), "application/json")).json();
     return (S.klasorId = y.id);
   }
   const defterDosyalari = async (ad) => { const k = await klasor(); return (await gjson("GET", "drive/v3/files?spaces=drive&pageSize=20&orderBy=createdTime&q=" + enc("name='" + (ad || DOSYA) + "' and '" + k + "' in parents and trashed=false") + "&fields=" + enc("files(id,version,createdTime)"))).files || []; };
@@ -298,7 +308,7 @@
       }
       let surum = ana ? String(ana.version) : null;
       if (uzak ? (dosyalar.length > 1 || !K.ayniIndeks(birlesik, uzak)) : !K.indeksBos(birlesik)) {   // one boat and no company name: no file needed
-        const r = await defterYaz(ana && ana.id, Object.assign({ uygulama: "Kasa Jurnali", kaydedilme: new Date().toISOString(), cihaz: O.cihaz || "" }, birlesik), INDEKS);
+        const r = await defterYaz(ana && ana.id, Object.assign({ uygulama: "Yachting Master", kaydedilme: new Date().toISOString(), cihaz: O.cihaz || "" }, birlesik), INDEKS);
         surum = String(r.version); if (r.id) st.dosyaId = r.id;
         for (const f of dosyalar.slice(1)) await T().istek("DELETE", "drive/v3/files/" + f.id).catch(() => { });
       }
@@ -383,7 +393,7 @@
         const D = K.filoFotoKaynagi ? K.filoFotoKaynagi(tumu) : { kayitlar: Object.values(tumu).flatMap(d => d.kayitlar || []) };   // entries + archives of deleted entries (T-3)
         const f = await fotolar(D); S.sonFoto = Date.now();
         if (ozet) Object.assign(ozet, { fotoGelen: f.gelen, fotoGiden: f.giden });
-        // the Drive layout "Yachting Jurnal / <boat> / <month> / Fişler" (drive-duzen.js); it never stops a synchronisation, and a failure is tried again next time
+        // the Drive layout "Yachting Master Archive / <boat> / <month> / Fişler" (drive-duzen.js); it never stops a synchronisation, and a failure is tried again next time
         try {
           if (dd()) {
             const fz = await dd().fisleriYaz(tekneListesi(tumu), f.uzak);
@@ -434,7 +444,7 @@
     return r;
   }
 
-  /* ---------------- access: may this Google account use Yachting Jurnal? (yonetim/Kod.gs) ---------------- */
+  /* ---------------- access: may this Google account use Yachting Master? (yonetim/Kod.gs) ---------------- */
   const bugunISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   // without internet the last answer is used for 14 days, and never past its end date
   function izinli(L) {
@@ -462,7 +472,7 @@
   const lisansZamani = () => S.bagli && S.lisansAcik && Date.now() - S.lisansSon > (S.lisansSon ? LISANS_ARALIK : 110000);
   async function yonetim(govde) {
     const c = await T().yonetim(govde);
-    if (c.hata) throw hata({ yetki: K.t("Bu işlem için yetkiniz yok."), eposta: K.t("E-posta adresini kontrol edin."), tarih: K.t("Tarihi kontrol edin (geçerli bir gün; bitiş en çok 10 yıl sonrası)."), paket: K.t("Paketi kontrol edin."), fiyat: K.t("Fiyatı kontrol edin."), para: K.t("Para birimini kontrol edin (3 harf, örn. EUR)."), kayit: K.t("Hesap kaydı bulunamadı; uygulamayı yeniden açın."), yonetici: K.t("Yönetici hesabı uygulamadan silinemez."), yogun: K.t("Erişim sunucusu şu an çok yoğun; birkaç dakika sonra yeniden deneyin."), abonelik: K.t("Abonelik bilgisi bulunamadı; kasajurnali@gmail.com adresine yazın."), islem: K.t("Bu bölüm, erişim sunucusu güncellenince açılacak."), gecersiz: K.t("Google hesabı doğrulanamadı; yeniden oturum açın.") }[c.hata] || K.t("Erişim sunucusu yanıt vermedi."), c.hata);
+    if (c.hata) throw hata({ yetki: K.t("Bu işlem için yetkiniz yok."), eposta: K.t("E-posta adresini kontrol edin."), tarih: K.t("Tarihi kontrol edin (geçerli bir gün; bitiş en çok 10 yıl sonrası)."), paket: K.t("Paketi kontrol edin."), fiyat: K.t("Fiyatı kontrol edin."), para: K.t("Para birimini kontrol edin (3 harf, örn. EUR)."), kayit: K.t("Hesap kaydı bulunamadı; uygulamayı yeniden açın."), yonetici: K.t("Yönetici hesabı uygulamadan silinemez."), yogun: K.t("Erişim sunucusu şu an çok yoğun; birkaç dakika sonra yeniden deneyin."), abonelik: K.t("Abonelik bilgisi bulunamadı; destek@yachtingmaster.com adresine yazın."), islem: K.t("Bu bölüm, erişim sunucusu güncellenince açılacak."), gecersiz: K.t("Google hesabı doğrulanamadı; yeniden oturum açın.") }[c.hata] || K.t("Erişim sunucusu yanıt vermedi."), c.hata);
     return c;
   }
   async function cikis() {
@@ -485,5 +495,5 @@
     return yenile().then(async b => { if (b.bagli) { await lisansDenetle(); esitle("acilis"); } return bilgi(); });
   }
 
-  g.KJSenk = { zamanAsimli, ASIM, asimMi, raporYukle, kur, esitle: () => esitle("elle"), degisti: () => { if (S.bagli && izinli()) planla(2500); }, baslat, bekle, cikis, bilgi, yenile, lisansDenetle, yonetim, izinli: () => izinli() };
+  g.KJSenk = { ayarla: opts => { Object.assign(O, opts); }, zamanAsimli, ASIM, asimMi, raporYukle, kur, esitle: () => esitle("elle"), degisti: () => { if (S.bagli && izinli()) planla(2500); }, baslat, bekle, cikis, bilgi, yenile, lisansDenetle, yonetim, izinli: () => izinli() };
 })(window);

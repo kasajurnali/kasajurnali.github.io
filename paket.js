@@ -1,4 +1,4 @@
-/* Yachting Jurnal — paketler ve özellik kilidi (Free / Starter / Pro / Advanced; iç kodlar ucretsiz / basic / pro / fleet).
+/* Yachting Master — paketler ve özellik kilidi (Free / Starter / Pro / Advanced; iç kodlar ucretsiz / basic / pro / fleet).
    KJ.ozellik(ad) → bu özellik şu an kullanılabilir mi? Bilgi, erişim sunucusunun (yonetim/Kod.gs) "giris" yanıtındaki
    abonelik.haklar listesinden gelir (KJSenk.bilgi().lisans). Her şey açık olan durumlar: erişim sunucusu kapalı ya da
    tanımsız (Windows programı, testler), lisans henüz bilinmiyor, deneme süresi, sahip/yönetici.
@@ -59,12 +59,13 @@
     const host = g.document && g.document.getElementById("sheetHost");
     if (!host) return;
     const pk = ozellikPaketi(ad) || "pro", pAd = AD[pk];
+    const MAGAZA = !!(KJ.magaza && KJ.magaza.modu());   // store mode (magaza.js): no upgrade/buy wording
     const h = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh" id="kilitSheet" data-ozellik="' + esc(ad) + '">' +
       '<h3 id="sh">' + esc(t("{paket} ile açılır", { paket: pAd })) + '</h3>' +
       '<p class="lead">' + esc(baslik ? t("“{ozellik}” {paket} paketinde var.", { ozellik: baslik, paket: pAd }) : t("Bu özellik {paket} paketinde var.", { paket: pAd })) + ' ' +
-      esc(t("Kayıtlarınız olduğu gibi kalır; paketi yükselttiğinizde hemen açılır.")) + '</p>' +
+      esc(MAGAZA ? t("Kayıtlarınız olduğu gibi kalır.") : t("Kayıtlarınız olduğu gibi kalır; paketi yükselttiğinizde hemen açılır.")) + '</p>' +
       '<div class="acts"><div class="r"><button type="button" class="btn" id="closeSheet">' + esc(t("Kapat")) + '</button>' +
-      '<button type="button" class="btn pri" data-menu="hesabim">' + esc(t("Paketleri gör")) + '</button></div></div></div></div>';
+      '<button type="button" class="btn pri" data-menu="hesabim">' + esc(MAGAZA ? t("Hesabım") : t("Paketleri gör")) + '</button></div></div></div></div>';
     host.innerHTML = h;
   }
   // giriş noktalarında: if (!KJ.ozellikIste("excel", t("Excel tablosu"))) return;

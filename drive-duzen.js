@@ -1,7 +1,7 @@
-/* Yachting Jurnal — the folder layout in the user's Google Drive:
-     Yachting Jurnal / <boat name> / <YYYY-MM Month> / Fişler / YYYY-MM-DD_Merchant_Amount.jpg
-     Yachting Jurnal / <boat name> / <YYYY-MM Month> / <the PDF and Excel reports of that month>
-   The working copies the devices synchronise from (kasa-verisi.json, foto-<id>.jpg in "Kasa Jurnali") do not move; this is
+/* Yachting Master — the folder layout in the user's Google Drive:
+     Yachting Master Archive / <boat name> / <YYYY-MM Month> / Fişler / YYYY-MM-DD_Merchant_Amount.jpg
+     Yachting Master Archive / <boat name> / <YYYY-MM Month> / <the PDF and Excel reports of that month>
+   The working copies the devices synchronise from (kasa-verisi.json, foto-<id>.jpg in "Yachting Master") do not move; this is
    a readable copy for the user. Rules: a receipt copy is made when the receipt is in Drive, and moved (never copied again)
    when its date or boat changes; NOTHING here is ever deleted. Old receipt photos stay where they are. The app asks only
    for "drive.file", so it sees only what it created itself: folders and files are found by appProperties it wrote.
@@ -9,7 +9,8 @@
    later synchronisation. The Drive calls come in as `ic` (senk.js), which lets the tests run everything against a mock. */
 "use strict";
 (function (g) {
-  const KLASOR_TUR = "application/vnd.google-apps.folder", KOK_AD = "Yachting Jurnal";
+  const KLASOR_TUR = "application/vnd.google-apps.folder", KOK_AD = "Yachting Master Archive", KOK_ESKI = "Yachting Jurnal";   // [eski-ad] the layout's root folder before the brand change is renamed once (found by its property, never by name)
+  const RAPOR_YENI = "Yachting Master - ", RAPOR_ESKI = "Yachting Jurnal - ";   // [eski-ad] the Excel report name (app.js: base + "Yachting Master - " + period) before the brand change
   const MIME = { pdf: "application/pdf", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
   const enc = encodeURIComponent;
   const tirnak = s => String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -52,11 +53,16 @@
       return l;
     }
     // a folder found by the property the program wrote on it (the oldest one when two devices made one at the same moment), else made
-    async function klasorBul(anahtar, deger, ad, ust) {
+    // eskiAd: the folder's name before the brand change; a folder that still carries it is renamed to `ad` once (a name the user chose is left alone)
+    async function klasorBul(anahtar, deger, ad, ust, eskiAd) {
       const k = anahtar + "=" + deger;
       if (onb.has(k)) return onb.get(k);
-      const l = await liste(AP(anahtar, deger) + " and mimeType='" + KLASOR_TUR + "'", "id");
+      // 'me' in owners: a folder another user of the app shared (with the same property) is never used or renamed
+      const l = await liste(AP(anahtar, deger) + " and mimeType='" + KLASOR_TUR + "' and 'me' in owners", "id,name");
       let id = l.length ? l[0].id : null;
+      if (id && eskiAd && l[0].name === eskiAd) {
+        try { await ic.istek("PATCH", "drive/v3/files/" + enc(id) + "?fields=id", JSON.stringify({ name: ad }), "application/json"); } catch (e) { /* the old name stays; it is tried again next time */ }
+      }
       if (!id) {
         const meta = { name: ad, mimeType: KLASOR_TUR, appProperties: { [anahtar]: deger } };
         if (ust) meta.parents = [ust];
@@ -64,11 +70,11 @@
       }
       onb.set(k, id); return id;
     }
-    const kok = () => klasorBul("kjKok", "1", KOK_AD, null);
+    const kok = () => klasorBul("kjKok", "1", KOK_AD, null, KOK_ESKI);
     const tekneK = async (tid, tad) => klasorBul("kjTekne", tid, K.fisKlasorAdi(tad, K.t("Tekne")), await kok());
     const ayK = async (tid, tad, ym) => klasorBul("kjAy2", tid + "|" + ym, K.fisAyKlasorAdi(ym), await tekneK(tid, tad));
     const fislerK = async (tid, tad, ym) => klasorBul("kjFisler2", tid + "|" + ym, K.t("Fişler"), await ayK(tid, tad, ym));
-    // "Yachting Jurnal / <boat> / <month>" for the screen
+    // "Yachting Master Archive / <boat> / <month>" for the screen
     const yolMetni = (tad, ym) => KOK_AD + " / " + K.fisKlasorAdi(tad, K.t("Tekne")) + " / " + K.fisAyKlasorAdi(ym);
 
     // Copies the receipt photos into the layout. tekneler: [{ id, ad, defter }]; uzak: Map photo id → Drive file of the working copy.
@@ -114,6 +120,17 @@
       const anahtar = r.tid + "|" + r.ym + "|" + K.fisKisaHash(r.ad);
       const l = await liste(AP("kjRapor", anahtar) + " and '" + tirnak(ay) + "' in parents", "id");
       if (l.length) { await ic.istek("PATCH", "upload/drive/v3/files/" + enc(l[0].id) + "?uploadType=media&fields=id", r.blob, mime); return; }
+      // Finans M-F1: the same Excel report sent before the brand change carries the old name in its key; it is updated and renamed,
+      // never left beside the new copy with older totals (a reader of the month folder would not know which one is right)
+      const eskiAd = String(r.ad || "").split(RAPOR_YENI).join(RAPOR_ESKI);
+      if (eskiAd !== r.ad) {
+        const e = await liste(AP("kjRapor", r.tid + "|" + r.ym + "|" + K.fisKisaHash(eskiAd)) + " and '" + tirnak(ay) + "' in parents", "id");
+        if (e.length) {
+          await ic.istek("PATCH", "upload/drive/v3/files/" + enc(e[0].id) + "?uploadType=media&fields=id", r.blob, mime);
+          try { await ic.istek("PATCH", "drive/v3/files/" + enc(e[0].id) + "?fields=id", JSON.stringify({ name: r.ad, appProperties: { kjRapor: anahtar } }), "application/json"); } catch (x) { /* the content is new; the old name stays and is tried again next time */ }
+          return;
+        }
+      }
       const mp = ic.cokParca({ name: r.ad, parents: [ay], appProperties: { kjRapor: anahtar } }, r.blob, mime);
       await ic.istek("POST", "upload/drive/v3/files?uploadType=multipart&fields=id", mp.govde, mp.tur);
     }

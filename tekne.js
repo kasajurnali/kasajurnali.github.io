@@ -1,6 +1,6 @@
-/* Yachting Jurnal — several boats with one owner (Faz 3a).
+/* Yachting Master — several boats with one owner (Faz 3a).
    Every boat is a book of its own (the same Defter as always). The first boat ("ana") is the book that was always
-   there: kasa-verisi.json on the computer, the "defter" key on the iPhone, "Kasa Jurnali/kasa-verisi.json" in Drive.
+   there: kasa-verisi.json on the computer, the "defter" key on the iPhone, "Yachting Master/kasa-verisi.json" in Drive.
    Further boats: Tekneler/<id>/kasa-verisi.json, "defter:<id>", "kasa-verisi-<id>.json". The list of boats and the
    company's details are a small index (tekneler.json). The window picks a boat with the X-KJ-Tekne header.
    The first half of this file is plain rules (also used by senk.js and the node tests); the second half draws the
@@ -192,7 +192,7 @@
     h += '</div></div>';
     // one row per boat
     h += '<div class="panel"><h3>' + esc(t("Tekneler · {ay}", { ay: K.monthLabel(F.ay) })) + '</h3><div class="tablo"><table class="sirkett"><thead><tr><th>' + esc(t("Tekne")) + '</th><th>' + esc(t("Kalan kasa")) + '</th><th>' + esc(t("Gelen para")) + '</th><th>' + esc(t("Toplam harcama")) + '</th><th>' + esc(t("Nakit")) + '</th><th>' + esc(t("Kart")) + '</th><th>' + esc(t("Banka ve diğer")) + '</th><th>' + esc(t("Fotoğrafsız")) + '</th></tr></thead><tbody>' +
-      oz.satir.map(s => '<tr><td><button type="button" class="linkbtn" data-tksec="' + esc(s.id) + '">' + esc(s.ad) + '</button></td><td class="r' + (s.kalan < 0 ? " neg" : "") + '">' + para(s.kalan, s.para) + '</td><td class="r">' + para(s.gelen, s.para) + '</td><td class="r">' + para(s.gider, s.para) + '</td><td class="r">' + para(s.nakit, s.para) + '</td><td class="r">' + para(s.kart, s.para) + '</td><td class="r">' + para(s.diger, s.para) + '</td><td class="r">' + (s.fotosuz ? '<b>' + s.fotosuz + '</b>' : "0") + '</td></tr>').join("") +
+      oz.satir.map(s => '<tr><td><button type="button" class="linkbtn" data-tksec="' + esc(s.id) + '">' + esc(s.ad) + '</button></td><td data-l="' + esc(t("Kalan kasa")) + '" class="r' + (s.kalan < 0 ? " neg" : "") + '">' + para(s.kalan, s.para) + '</td><td data-l="' + esc(t("Gelen para")) + '" class="r">' + para(s.gelen, s.para) + '</td><td data-l="' + esc(t("Toplam harcama")) + '" class="r">' + para(s.gider, s.para) + '</td><td data-l="' + esc(t("Nakit")) + '" class="r">' + para(s.nakit, s.para) + '</td><td data-l="' + esc(t("Kart")) + '" class="r">' + para(s.kart, s.para) + '</td><td data-l="' + esc(t("Banka ve diğer")) + '" class="r">' + para(s.diger, s.para) + '</td><td data-l="' + esc(t("Fotoğrafsız")) + '" class="r">' + (s.fotosuz ? '<b>' + s.fotosuz + '</b>' : "0") + '</td></tr>').join("") +
       '</tbody></table></div>' + (oz.satir.some(s => s.fotosuz) ? '<p class="small">' + esc(t("Fotoğrafsız: bu ay fişi fotoğraflanmamış harcama sayısı.")) + '</p>' : "") + '</div>';
     // CT-T8: a boat whose opening is above the ceiling or unreadable is counted as 0 here too: said once under the table (same text as the consolidated report)
     { const ac = oz.satir.filter(s => s.acilisUyari); if (ac.length) h += '<div class="note err"><span><b>' + esc(t("Başlangıç tutarı geçersiz")) + '</b>' + esc(t("Başlangıç tutarı {sinir} sınırını aşıyor ya da okunamıyor; 0 sayıldı ({liste}). Ayarlar’dan düzeltin.", { sinir: new Intl.NumberFormat(K.lang === "tr" ? "tr-TR" : K.lang).format(K.TUTAR_USTSINIR), liste: ac.map(s => s.ad || s.id).join(", ") })) + '</span></div>'; }

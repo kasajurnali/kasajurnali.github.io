@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 ADRES = "https://www.tcmb.gov.tr/kurlar/today.xml"
 ECB_ADRES = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 KODLAR = ["USD", "EUR", "GBP", "CHF"]
+KURSUZ = {"RUB"}  # no automatic rate for these: the ECB stopped publishing the ruble (2 March 2022); the user types it by hand
 AED_USD = 3.6725  # the dirham is pegged to the dollar and is not among the ECB reference rates
 
 
@@ -37,7 +38,7 @@ def coz(veri):
             a, b = float(c.findtext("ForexBuying")), int(c.findtext("Unit") or 1)
         except (TypeError, ValueError):
             continue
-        if a > 0 and c.get("Kod"):
+        if a > 0 and c.get("Kod") and c.get("Kod") not in KURSUZ:
             tablo[c.get("Kod")] = a / max(b, 1)
     y["tablolar"] = {"TCMB": {"baz": "TRY", "kaynak": "TCMB", "tarih": y["tarih"], "kurlar": tablo}}
     return y
@@ -55,7 +56,7 @@ def coz_ecb(veri):
             o = float(c.get("rate"))
         except (TypeError, ValueError):
             continue
-        if o > 0 and c.get("currency"):
+        if o > 0 and c.get("currency") and c.get("currency") not in KURSUZ:
             t["kurlar"][c.get("currency")] = 1 / o
     if "AED" not in t["kurlar"] and "USD" in t["kurlar"]:
         t["kurlar"]["AED"] = t["kurlar"]["USD"] / AED_USD
@@ -76,11 +77,11 @@ def capraz(tablo, kaynak, hedef):
 
 def main():
     cikti = sys.argv[1] if len(sys.argv) > 1 else "kur.json"
-    istek = urllib.request.Request(ADRES, headers={"User-Agent": "YachtingJurnal-kur"})
+    istek = urllib.request.Request(ADRES, headers={"User-Agent": "YachtingMaster-kur"})
     with urllib.request.urlopen(istek, timeout=20) as r:
         y = coz(r.read())
     try:  # the ECB is extra: without it the lira rates are still written
-        istek = urllib.request.Request(ECB_ADRES, headers={"User-Agent": "YachtingJurnal-kur"})
+        istek = urllib.request.Request(ECB_ADRES, headers={"User-Agent": "YachtingMaster-kur"})
         with urllib.request.urlopen(istek, timeout=20) as r:
             y["tablolar"]["ECB"] = coz_ecb(r.read())
     except Exception as e:  # noqa: BLE001

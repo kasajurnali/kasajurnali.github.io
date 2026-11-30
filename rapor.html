@@ -31,7 +31,7 @@ body { margin: 0; font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sa
 .ics .s::after { content: ""; position: absolute; inset: .75mm 1.25mm; background: #1E4FA0; }
 .kurum { font-size: 17pt; font-weight: 700; color: var(--navy); line-height: 1.1; }
 h1 { font-size: 10.5pt; font-weight: 600; margin: 1.2mm 0 0; color: var(--muted); letter-spacing: .02em; }
-.rh-r { text-align: right; }
+.rh-r { text-align: end; }
 .etk { font-size: 6.4pt; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .donem { font-size: 15pt; font-weight: 700; color: var(--navy); line-height: 1.15; }
 .meta { font-size: 7.4pt; color: var(--muted); margin-top: 1mm; }
@@ -57,19 +57,19 @@ h1 { font-size: 10.5pt; font-weight: 600; margin: 1.2mm 0 0; color: var(--muted)
 /* ledger */
 table.defter { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.defter thead { display: table-header-group; }
-table.defter th { background: var(--navy); color: #fff; font-size: 6.6pt; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; padding: 2mm 1.6mm; text-align: left; }
-table.defter th.n { text-align: right; }
+table.defter th { background: var(--navy); color: #fff; font-size: 6.6pt; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; padding: 2mm 1.6mm; text-align: start; }
+table.defter th.n { text-align: end; }
 table.defter td { padding: 1.55mm 1.6mm; border-bottom: .5pt solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 table.defter tbody tr { break-inside: avoid; }
 table.defter tbody tr:nth-child(even) td { background: var(--zebra); }
-td.n { text-align: right; white-space: nowrap; }
+td.n { text-align: end; white-space: nowrap; }
 td.g { color: var(--green); }
 td.k { color: var(--muted); font-size: 7.9pt; }
 td.tarih { white-space: nowrap; font-size: 7.9pt; }
 .panel h3 { text-transform: uppercase; }
 td.eksi { color: var(--red); font-weight: 600; }
 td .alt { display: block; font-size: 7pt; color: var(--muted); margin-top: .3mm; }
-.ek { display: inline-block; font-size: 6.2pt; font-weight: 700; color: var(--brass-d); border: .5pt solid var(--brass); border-radius: .8mm; padding: 0 1mm; margin-left: 1mm; letter-spacing: .04em; }
+.ek { display: inline-block; font-size: 6.2pt; font-weight: 700; color: var(--brass-d); border: .5pt solid var(--brass); border-radius: .8mm; padding: 0 1mm; margin-inline-start: 1mm; letter-spacing: .04em; }
 tr.devir td { background: var(--sunk) !important; color: var(--muted); font-style: italic; }
 tr.devir td.n { font-style: normal; color: var(--ink); font-weight: 600; }
 tr.toplam td { background: var(--sunk) !important; border-top: 1.2pt solid var(--navy); border-bottom: .5pt solid var(--line); font-weight: 700; }
@@ -85,7 +85,7 @@ tr.kalan.acik td.n { color: var(--red); }
 .panel + .panel { margin-top: 4mm; }
 table.ozt { width: 100%; border-collapse: collapse; }
 table.ozt td { padding: 1.1mm 0; border-bottom: .4pt solid var(--line); vertical-align: middle; }
-table.ozt td.n { padding-left: 2mm; }
+table.ozt td.n { padding-inline-start: 2mm; }
 table.ozt td.y { width: 11mm; color: var(--muted); font-size: 7.4pt; }
 .cubuk { height: 1.6mm; background: var(--sunk); border-radius: .8mm; overflow: hidden; margin-top: .6mm; }
 .cubuk i { display: block; height: 100%; background: var(--navy2); border-radius: .8mm; }
@@ -108,8 +108,8 @@ table.ozt td.y { width: 11mm; color: var(--muted); font-size: 7.4pt; }
 
 /* cover for multi-month reports */
 table.kapak { width: 100%; border-collapse: collapse; margin-top: 6mm; }
-table.kapak th { background: var(--navy); color: #fff; font-size: 6.6pt; letter-spacing: .1em; text-transform: uppercase; padding: 2mm 2mm; text-align: left; }
-table.kapak th.n { text-align: right; }
+table.kapak th { background: var(--navy); color: #fff; font-size: 6.6pt; letter-spacing: .1em; text-transform: uppercase; padding: 2mm 2mm; text-align: start; }
+table.kapak th.n { text-align: end; }
 table.kapak td { padding: 2mm; border-bottom: .5pt solid var(--line); }
 table.kapak tr.toplam td { border-top: 1.2pt solid var(--navy); background: var(--sunk); font-weight: 700; }
 
@@ -128,7 +128,7 @@ h2.ara { font-size: 7.6pt; letter-spacing: .14em; text-transform: uppercase; col
 .kart-blok:first-of-type { margin-top: 6mm; }
 .kart-bas { display: grid; grid-template-columns: 1fr auto; gap: 4mm; align-items: end; margin-bottom: 2mm; break-after: avoid; }
 .kart-bas b { font-size: 10pt; color: var(--navy); }
-.kart-bas .son4 { font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; font-size: 8.4pt; color: var(--brass-d); margin-left: 1.4mm; letter-spacing: .06em; }
+.kart-bas .son4 { font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; font-size: 8.4pt; color: var(--brass-d); margin-inline-start: 1.4mm; letter-spacing: .06em; }
 .kart-bas .sahip { font-size: 7.4pt; color: var(--muted); margin-top: .4mm; }
 .kart-bas .kv { margin: 0; }
 .kv.k4 { grid-template-columns: repeat(4, auto); }
@@ -141,7 +141,7 @@ table.defter.ekst td { padding: 1.2mm 1.6mm; }
 .fisgrid { font-size: 0; }
 figure { margin: 0 0 4mm; break-inside: avoid; border: .6pt solid var(--line); border-radius: 1.6mm; padding: 2mm; }
 .fisgrid figure { display: inline-block; vertical-align: top; box-sizing: border-box; width: 48.8%; margin: 0 1.2% 4mm 0; overflow: hidden; }
-.fisgrid figure:nth-child(2n) { margin-right: 0; }
+.fisgrid figure:nth-child(2n) { margin-inline-end: 0; }
 figure figcaption { font-size: 8pt; margin-bottom: 2mm; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1mm 3mm; overflow-wrap: anywhere; }
 figure figcaption b { color: var(--navy); }
 figure img { display: block; max-width: 100%; max-height: 108mm; margin: 0 auto; object-fit: contain; }
@@ -151,13 +151,14 @@ figure img { display: block; max-width: 100%; max-height: 108mm; margin: 0 auto;
 @media screen {
   body { background: #DDE3E8; padding: 18px 0 40px; }
   #r { width: 210mm; margin: 0 auto; background: #fff; padding: 13mm 12mm; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
-  .yazdir { position: fixed; top: 14px; right: 14px; background: #17436F; color: #fff; border: 0; border-radius: 999px; padding: 10px 18px; font: 600 14px "Segoe UI", sans-serif; cursor: pointer; }
+  .yazdir { position: fixed; top: 14px; inset-inline-end: 14px; background: #17436F; color: #fff; border: 0; border-radius: 999px; padding: 10px 18px; font: 600 14px "Segoe UI", sans-serif; cursor: pointer; }
 }
 @media print { .yazdir, .geri { display: none; } }
 /* iPhone: the report opens inside the app, with a way back */
-@media screen { .geri { position: fixed; top: 14px; left: 14px; background: #fff; color: #17436F; border: 1px solid #17436F; border-radius: 999px; padding: 9px 16px; font: 600 14px -apple-system, "Segoe UI", sans-serif; text-decoration: none; }
+@media screen { .geri { position: fixed; top: 14px; inset-inline-start: 14px; background: #fff; color: #17436F; border: 1px solid #17436F; border-radius: 999px; padding: 9px 16px; font: 600 14px -apple-system, "Segoe UI", sans-serif; text-decoration: none; }
   .yazdir, .geri { top: max(14px, env(safe-area-inset-top)); } }
 </style>
+<link rel="stylesheet" href="rtl.css">
 </head>
 <body>
 <button class="yazdir" id="yazdirBtn">{{YAZDIR}}</button>{{GERI}}
@@ -169,6 +170,8 @@ figure img { display: block; max-width: 100%; max-height: 108mm; margin: 0 auto;
 <script src="dil/es.js"></script>
 <script src="dil/de.js"></script>
 <script src="dil/el.js"></script>
+<script src="dil/ru.js"></script>
+<script src="dil/ar.js"></script>
 <script src="hesap.js"></script>
 <script src="konsolide.js"></script>
 <script src="rapor.js"></script>

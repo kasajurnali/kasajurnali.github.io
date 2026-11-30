@@ -1,4 +1,4 @@
-Yachting Jurnal - receipt reader (ocr.js): third-party files in this folder
+Yachting Master - receipt reader (ocr.js): third-party files in this folder
 (shown in the program under Settings > About > "Receipt reader licences")
 
 - tesseract.min.js, worker.min.js: Tesseract.js 5.1.1, Apache-2.0 (LICENSE-tesseract.js.txt)

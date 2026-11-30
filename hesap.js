@@ -1,4 +1,4 @@
-/* Yachting Jurnal — shared bookkeeping rules and language support, used by the window and the PDF report. */
+/* Yachting Master — shared bookkeeping rules and language support, used by the window and the PDF report. */
 "use strict";
 (function (g) {
   const pad = n => String(n).padStart(2, "0");
@@ -7,9 +7,10 @@
     en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
   };
   // the languages of the window; dictionaries for all but Turkish come from i18n.js (en) and dil/<code>.js
-  const DILLER = ["tr", "en", "fr", "it", "es", "de", "el"];
-  const LOC = { tr: "tr-TR", en: "en-GB", fr: "fr-FR", it: "it-IT", es: "es-ES", de: "de-DE", el: "el-GR" };
-  const DIL_ADI = { tr: "Türkçe", en: "English", fr: "Français", it: "Italiano", es: "Español", de: "Deutsch", el: "Ελληνικά" };
+  const DILLER = ["tr", "en", "fr", "it", "es", "de", "el", "ru", "ar"];
+  const LOC = { tr: "tr-TR", en: "en-GB", fr: "fr-FR", it: "it-IT", es: "es-ES", de: "de-DE", el: "el-GR", ru: "ru-RU", ar: "ar-AE-u-nu-latn" };   // Arabic: Latin digits (0-9), decided with the owner's RTL brief
+  const DIL_ADI = { tr: "Türkçe", en: "English", fr: "Français", it: "Italiano", es: "Español", de: "Deutsch", el: "Ελληνικά", ru: "Русский", ar: "العربية" };
+  const RTL_DILLER = ["ar"];   // right-to-left languages: <html dir="rtl">
   const dilGecerli = l => DILLER.includes(l) ? l : "";
   // the language for a browser / system language such as "de-AT" or "el" ("" if none of ours)
   const dilBul = x => dilGecerli(String(x || "").toLowerCase().split(/[-_]/)[0]);
@@ -32,8 +33,8 @@
     AY = MONTHS_ALL[LANG] || aylarIntl(LOC[LANG], "long") || MONTHS_ALL.en;
     AY_KISA = MONTHS_ALL[LANG] ? null : aylarIntl(LOC[LANG], "short");
     // separators inside number boxes: English "1,250.50"; French "1 250,50" (no-break space); the others "1.250,50"
-    SEP = LANG === "en" ? { g: ",", d: "." } : LANG === "fr" ? { g: "\u00a0", d: "," } : { g: ".", d: "," };
-    KJ.lang = LANG; KJ.loc = LOC[LANG]; KJ.MONTHS = AY; KJ.NF = NF; KJ.SEP = SEP;
+    SEP = LANG === "en" || LANG === "ar" ? { g: ",", d: "." } : LANG === "fr" || LANG === "ru" ? { g: "\u00a0", d: "," } : { g: ".", d: "," };
+    KJ.lang = LANG; KJ.dir = RTL_DILLER.includes(LANG) ? "rtl" : "ltr"; KJ.ok = KJ.dir === "rtl" ? "\u200f←\u200f" : "→"; KJ.loc = LOC[LANG]; KJ.MONTHS = AY; KJ.NF = NF; KJ.SEP = SEP;
     return LANG;
   }
   // raw dictionary lookup (undefined when the language has no such text)
@@ -67,7 +68,9 @@
     it: "Questo testo è pubblicato solo in turco e in inglese; viene mostrata la versione inglese. Il testo turco è quello vincolante.",
     es: "Este texto solo se publica en turco y en inglés; se muestra la versión inglesa. El texto turco es el vinculante.",
     de: "Dieser Text wird nur auf Türkisch und Englisch veröffentlicht; angezeigt wird die englische Fassung. Verbindlich ist der türkische Text.",
-    el: "Το κείμενο αυτό δημοσιεύεται μόνο στα τουρκικά και στα αγγλικά· εμφανίζεται η αγγλική έκδοση. Δεσμευτικό είναι το τουρκικό κείμενο."
+    el: "Το κείμενο αυτό δημοσιεύεται μόνο στα τουρκικά και στα αγγλικά· εμφανίζεται η αγγλική έκδοση. Δεσμευτικό είναι το τουρκικό κείμενο.",
+    ru: "Этот текст опубликован только на турецком и английском языках; показана английская версия. Обязательную силу имеет турецкий текст.",
+    ar: "يُنشر هذا النص بالتركية والإنجليزية فقط؛ وتُعرض النسخة الإنجليزية. النص التركي هو الملزم."
   };
   const yasalNot = () => { const v = sozluk(LANG, YASAL_NOT); return typeof v === "string" ? v : YASAL_NOT_YEDEK[LANG] || t(YASAL_NOT); };
 
@@ -92,8 +95,12 @@
     ["TRY", "₺", 2, "Türk lirası", "Turkish lira"],
     ["CHF", "CHF", 2, "İsviçre frangı", "Swiss franc"],
     ["AUD", "A$", 2, "Avustralya doları", "Australian dollar"],
-    ["AED", "AED", 2, "BAE dirhemi", "UAE dirham"]
+    ["AED", "AED", 2, "BAE dirhemi", "UAE dirham"],
+    ["RUB", "₽", 2, "Rus rublesi", "Russian ruble"]
   ];
+  // currencies with NO automatic rate (the ECB has not published the ruble since 2 March 2022; the TCMB table is not used for it either):
+  // the rate is always typed by hand, and no rate source ever fills it
+  const KURSUZ = ["RUB"];
   const CUR = Object.create(null);   // no prototype: "constructor" and "__proto__" are not currencies (CT-33)
   PARA_TABLO.forEach(([kod, sym, ond, tr, en]) => { CUR[kod] = { sym, ond, ad: { tr, en } }; });
   const PARALAR = PARA_TABLO.map(x => x[0]);
@@ -126,9 +133,10 @@
   // a label written with "₺" (the Turkish keys and their translations) shown with the book's own symbol
   const tp = (s, v) => String(t(s, v)).split("₺").join(paraSym());
   const dec = v => (v === "" || v == null) ? "" : String(v).replace(".", SEP.d);   // value shown inside an input
-  const pct = n => LANG === "en" ? n + "%" : LANG === "tr" ? "%" + n : new Intl.NumberFormat(LOC[LANG], { style: "percent", maximumFractionDigits: 2 }).format((+n || 0) / 100);
-  const ltStr = v => qty(v) + (LANG === "tr" ? " Lt" : " L");
-  const perL = v => fx(v, PARA) + (LANG === "tr" ? "/Lt" : "/L");
+  const pct = n => LANG === "en" || LANG === "ar" ? n + "%" : LANG === "tr" ? "%" + n : new Intl.NumberFormat(LOC[LANG], { style: "percent", maximumFractionDigits: 2 }).format((+n || 0) / 100);
+  const ltUnit = () => LANG === "tr" ? "Lt" : LANG === "ru" ? "л" : LANG === "ar" ? "ل" : "L";   // litre
+  const ltStr = v => qty(v) + " " + ltUnit();
+  const perL = v => fx(v, PARA) + "/" + ltUnit();
   const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const curYM = () => todayISO().slice(0, 7);
   const monthName = m => AY[m - 1];
@@ -136,7 +144,7 @@
   const shortMon = ym => AY_KISA ? AY_KISA[+ym.slice(5, 7) - 1] : monthName(+ym.slice(5, 7)).slice(0, 3);
   const addMonth = (ym, n) => { let y = +ym.slice(0, 4), m = +ym.slice(5, 7) + n; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return y + "-" + pad(m); };
   // only an ISO date (YYYY-MM-DD…) is turned into day.month.year; anything else (empty, markup, a forged date) is "—" (CT-30)
-  const dmy = iso => typeof iso === "string" && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split("-").reverse().join(LANG === "tr" || LANG === "de" ? "." : "/") : "—";
+  const dmy = iso => typeof iso === "string" && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split("-").reverse().join(LANG === "tr" || LANG === "de" || LANG === "ru" ? "." : "/") : "—";
   const dateTime = d => { if (!(d instanceof Date) || isNaN(d)) return ""; return dmy(d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   // & < > " ' and the back-tick are escaped; every attribute value the screens write is in quotes (so "=" and spaces need no escape)
   const esc = s => String(s ?? "").replace(/[&<>"'`]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" }[c]));
@@ -429,11 +437,16 @@
     const m = String(s || "").match(/(\d[\d.,]*)\s*(litres?|liters?|ltr|lt|l)\b/i);
     if (!m) return 0; const v = toNum(m[1]); return isNaN(v) ? 0 : v;
   }
+  // "Account A → account B" for a transfer. Right to left: "A ← B" with a leading RLM, so the order is right to left also where the
+  // text alone decides the direction (an Excel cell) and when both names are Latin ("Garanti EUR ← Ziraat USD" would otherwise read backwards).
+  const okMetni = (a, b) => KJ.dir === "rtl" ? "\u200f" + a + " " + KJ.ok + " " + b : a + " " + KJ.ok + " " + b;
+  // Arabic-Indic (٠-٩), Persian (۰-۹) digits and the Arabic decimal / thousands marks (٫ ٬) → 0-9 . , (one character for one: caret positions stay)
+  const rakamLatin = s => String(s ?? "").replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - 0x6f0)).replace(/\u066b/g, ".").replace(/\u066c/g, ",");
   // Reads numbers from Excel cells and other loose text: guesses whether "," or "." is the decimal mark.
   function toNum(v) {
     if (typeof v === "number") return v;
     if (v == null) return NaN;
-    const o = String(v).trim(); if (!o) return NaN;
+    const o = rakamLatin(v).trim(); if (!o) return NaN;
     const neg = /^\(.*\)$/.test(o) || /^-\s*\d/.test(o) || /^[^\d]*-\s*\d/.test(o);
     let s = o.replace(/[^\d,.]/g, ""); if (!/\d/.test(s)) return NaN;
     const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
@@ -453,13 +466,13 @@
   //     only be a well-formed thousands mark ("1.250,75"; not in boxes with more than 2 decimals); the other mark AFTER it ("1,250.75" in a comma box) is NaN.
   //   - only the other mark: boxes with max <= 2 (money, litres) read "1.250" / "7.123" / "1.250.000" as thousands (1-3 digits,
   //     not starting with 0, then groups of three) and "12.5" / "12.50" as decimals; "0.250", "1234.567", "1.250.50", "12.5.0" are NaN.
-  //     Boxes with more decimals (the rate, max 4) always read a single other mark as the decimal mark: "1.085" is 1,085.
+  //     Boxes with more decimals (the rate, max KUR_ONDALIK = 8) always read a single other mark as the decimal mark: "1.085" is 1,085.
   // Without max the old loose reading stays (other callers, tests).
   function toNumInput(v, max) {
     if (max != null && typeof v !== "number") return toNumPaste(v, +max);
     if (SEP.d !== ".") return toNum(v);
     if (typeof v === "number") return v;
-    const o = String(v ?? "").trim(); if (!o) return NaN;
+    const o = rakamLatin(v).trim(); if (!o) return NaN;
     const neg = /^\(.*\)$/.test(o) || /^[^\d]*-\s*\d/.test(o);
     let s = o.replace(/[^\d,.]/g, ""); if (!/\d/.test(s)) return NaN;
     const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
@@ -469,7 +482,7 @@
     const n = parseFloat(s); return isNaN(n) ? NaN : (neg ? -Math.abs(n) : n);
   }
   function toNumPaste(v, max) {
-    const o = String(v ?? "").trim(); if (!o) return NaN;
+    const o = rakamLatin(v).trim(); if (!o) return NaN;
     const neg = /^\(.*\)$/.test(o) || /^[^\d]*-\s*\d/.test(o);
     const s = o.replace(/[^\d,.]/g, ""); if (!/\d/.test(s)) return NaN;
     const a = SEP.d, b = a === "," ? "." : ",", sayi = (x, m) => x.split(m).length - 1;
@@ -504,12 +517,12 @@
     const n = parseFloat((g ? s.split(g).join("") : s).replace(d, "."));
     return isNaN(n) ? NaN : (/^\(.*\)$/.test(o) || /^[^\d]*-\s*\d/.test(o) ? -Math.abs(n) : n);
   }
-  /* ---------------- reading Excel files written in any of the seven languages (Q-1) ----------------
+  /* ---------------- reading Excel files written in any of the nine languages (Q-1) ----------------
      The export writes its headers, "Devir / Toplam / Kalan kasa" rows and sheet names with t(), so in the language of the
      window. The importer therefore knows the words of EVERY language, taken from the dictionaries themselves: a word
      changed in a dictionary cannot drift away from what the reader recognises. Texts are compared without case, accents
      and the final-sigma / dotless-i differences ("DÉPENSE (€)" = "Dépense", Greek capitals lose their accents). */
-  const xn = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/ı/g, "i").replace(/ς/g, "σ").replace(/\s+/g, " ").trim();
+  const xn = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/ı/g, "i").replace(/ς/g, "σ").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/\s+/g, " ").trim();
   const xEsc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&");
   // Words of earlier versions of the dictionaries: Excel files written by them must still be read after a term was renamed (terim kararları, 27 Kas).
   const X_ESKI = { "Gelen para": ["cash in"] };
@@ -568,6 +581,10 @@
   const KUR_KAYNAKLARI = ["elle", "TCMB", "ECB"];
   // a rate as stored (up to 10 significant digits): amount = shown amount × shown rate, to the cent
   const kurStr = v => new Intl.NumberFormat(LOC[LANG] || LANG, { maximumSignificantDigits: 10 }).format(+v || 0);
+  // R-F1: decimals the rate box takes (typing and pasting). 4 cut small rates (1 ₽ = 0,010845 € became 0,0108: 100.000 ₽ booked
+  // 1.080,00 € instead of 1.084,50 €). 8 holds every rate a user is given for the 8 currencies; the amount is still rounded to the
+  // cent once, from the stored rate (dovizAlanlari). Only the box changes: stored entries keep their rate and amount as they are.
+  const KUR_ONDALIK = 8;
   const kurGecerli = k => Number.isFinite(+k) && +k > 0 && k !== "" && k !== null;
   function dovizAlanlari(tutar, cur, kur, kaynak, tarih) {
     if (!cur || cur === PARA) return { amount: rd(tutar, ondOf(PARA)), para: PARA };
@@ -595,6 +612,7 @@
   // a computed rate keeps 10 significant digits: small rates (1 TRY = 0,0205063… EUR) stay exact to the cent on large amounts
   const anlamli = x => Number(x.toPrecision(10));
   function caprazKur(tablo, from, to) {
+    if (from !== to && (KURSUZ.includes(from) || KURSUZ.includes(to))) return null;   // RUB: never a computed rate, even from a table that lists it (one filter at the lowest level)
     tablo = nesne(tablo);
     const R = Object.assign({}, nesne(tablo.kurlar), tablo.baz ? { [tablo.baz]: 1 } : {}), f = +R[from], h = +R[to];
     if (!kurGecerli(f) || !kurGecerli(h)) return null;
@@ -603,14 +621,16 @@
   // the rates of every supported currency in "para" (1 code = ? para) from one table
   function paraTablosu(tablo, para) {
     const out = { baz: para, kaynak: nesne(tablo).kaynak || "", tarih: nesne(tablo).tarih || "", kurlar: {} };
-    PARALAR.forEach(c => { if (c === para) return; const x = caprazKur(tablo, c, para); if (x) out.kurlar[c] = x.kur; });
+    if (KURSUZ.includes(para)) return null;
+    PARALAR.forEach(c => { if (c === para || KURSUZ.includes(c)) return; const x = caprazKur(tablo, c, para); if (x) out.kurlar[c] = x.kur; });
     return Object.keys(out.kurlar).length ? out : null;
   }
   // the rates for a book from an api/kur answer: an answer already in that currency, or its tables
   // (a lira book uses TCMB; other books use ECB, else TCMB crossed)
   function kurlarFor(yanit, para) {
     const y = nesne(yanit);
-    if (y.baz === para && y.kurlar && !Array.isArray(y.kurlar)) return y;
+    if (KURSUZ.includes(para)) return null;   // a ruble book: every rate is typed by hand, nothing to fetch
+    if (y.baz === para && y.kurlar && !Array.isArray(y.kurlar)) { if (!KURSUZ.some(c => c in y.kurlar)) return y; const k = Object.assign({}, y.kurlar); KURSUZ.forEach(c => { delete k[c]; }); return Object.assign({}, y, { kurlar: k }); }
     const T = nesne(y.tablolar), sira = para === "TRY" ? ["TCMB", "ECB"] : ["ECB", "TCMB"];
     for (const k of sira) { const r = T[k] && paraTablosu(T[k], para); if (r) return r; }
     return null;
@@ -635,7 +655,7 @@
   }
   /* the currency a piece of text names ("Harcama (€)", "EUR", "100 $", "TL", "Tutar (Euro)", "Dolar"), or "".
      Names are read in the team's languages (tr, en, fr, it, es, de, el). A currency that is not supported
-     (¥, kr, zł, ₽, JPY, SEK…) comes back as "?" + its sign, so an import never books it 1:1 in the book's currency. */
+     (¥, kr, zł, JPY, SEK…) comes back as "?" + its sign, so an import never books it 1:1 in the book's currency. */
   const kelime = w => new RegExp("(?<!\\p{L})(" + w + ")(?!\\p{L})", "u");
   const PARA_ADLARI = [   // order matters: "Australian dollar" before "dollar", "lira sterlina" before "lira"
     ["AUD", /avustralya|australi|αυστραλ/],
@@ -643,13 +663,14 @@
     ["USD", kelime("dolar|doları|dolar[ıi]|dollar|dollars|dólar|dólares|dollaro|dollari|δολάριο|δολάρια")],
     ["CHF", kelime("frank|frankı|frangı|franc|francs|franken|franco|franchi|φράγκο|φράγκα|sfr|fr")],
     ["AED", kelime("dirhem|dirhemi|dirham|dirhams|dírham|ντιρχάμ|dhs|dh")],
+    ["RUB", kelime("ruble|rublesi|rubles|rouble|roubles|rubel|rubli|rublo|rublos|ρούβλι|ρούβλια")],
     ["EUR", kelime("euro|euros|eurosu|ευρώ")],
     ["TRY", kelime("lira|lirası|liras|lire|λίρα|λίρες")]
   ];
-  // names of currencies the book cannot hold (yen, krone, ruble, rupee, yuan, forint, zloty…), in the team's languages
-  const YABANCI_AD = kelime("yen|krone|kroner|krona|kronor|kron|ruble|rublesi|rouble|roubles|rubel|rubli|rublo|rupee|rupees|rupi|rupisi|rupie|rupia|roupie|yuan|renminbi|forint|zloty|złoty|zlotych|zlotisi|ρούβλι|γιεν|ρουπία|γουάν");
-  const YABANCI_KOD = /(^|[^A-Za-z])(JPY|CNY|RMB|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|BGN|RUB|UAH|INR|KRW|ILS|SAR|QAR|KWD|BHD|OMR|JOD|EGP|CAD|NZD|SGD|HKD|MXN|BRL|ZAR|THB|IDR|MYR|PHP|AZN|GEL|KZT|XDR)([^A-Za-z]|$)/;
-  const YABANCI_ISARET = /[¥₽₹₩₪₫฿₴₦₱₸₼₾]|zł|Kč|лв|R\$|C\$|NZ\$|HK\$|S\$|(^|[^a-zçğıöşü])(kr|kn|lei|ft)\.?([^a-zçğıöşü]|$)/i;
+  // names of currencies the book cannot hold (yen, krone, rupee, yuan, forint, zloty…), in the team's languages
+  const YABANCI_AD = kelime("yen|krone|kroner|krona|kronor|kron|rupee|rupees|rupi|rupisi|rupie|rupia|roupie|yuan|renminbi|forint|zloty|złoty|zlotych|zlotisi|γιεν|ρουπία|γουάν");
+  const YABANCI_KOD = /(^|[^A-Za-z])(JPY|CNY|RMB|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|BGN|UAH|INR|KRW|ILS|SAR|QAR|KWD|BHD|OMR|JOD|EGP|CAD|NZD|SGD|HKD|MXN|BRL|ZAR|THB|IDR|MYR|PHP|AZN|GEL|KZT|XDR)([^A-Za-z]|$)/;
+  const YABANCI_ISARET = /[¥₹₩₪₫฿₴₦₱₸₼₾]|zł|Kč|лв|R\$|C\$|NZ\$|HK\$|S\$|(^|[^a-zçğıöşü])(kr|kn|lei|ft)\.?([^a-zçğıöşü]|$)/i;
   function paraTani(s) {
     const x = String(s ?? ""); if (!x.trim()) return "";
     const kod = PARALAR.find(c => new RegExp("(^|[^A-Za-z])" + c + "([^A-Za-z]|$)").test(x.toUpperCase()));
@@ -1007,7 +1028,7 @@
       if (c.temizlenen === undefined || c.temizlenen === null) c.temizlenen = { zaman: ISO(e.updatedAt) || ISO(e.createdAt), para: kisalt(typeof e.para === "string" && e.para ? e.para : "TRY", 40) };
       return c;
     }) : kayitlar;
-    return { uygulama: "Kasa Jurnali", surum: 2, ayarlar: ayar, kayitlar: son, silinenler: sil };
+    return { uygulama: "Yachting Master", surum: 2, ayarlar: ayar, kayitlar: son, silinenler: sil };
   }
   /* The book's currency follows its entries: amounts are never converted, so merging two copies must not move a book
      with entries to another currency.
@@ -1076,7 +1097,7 @@
      the book had before the synchronisation (paraEski); when the currency itself changed that is said, with both codes. */
   function kapaliDonemMetni(w) {
     const ke = w.ke, hAd = b => (b ? (VARSAYILAN_HESAPLAR.some(v => v.id === b.id && v.ad === b.ad) ? t(b.ad) : b.ad) + (b.son4 ? " ··" + b.son4 : "") : "");
-    const liste = ke.aylar.slice(0, 3).map(x => monthLabel(x.ay) + (x.hesap ? " · " + hAd(x.hesapBilgi) : "") + " " + fx(x.eski, ke.paraEski) + " → " + fx(x.yeni, ke.paraEski)).join("; ") + (ke.aylar.length > 3 ? "…" : "");
+    const liste = ke.aylar.slice(0, 3).map(x => monthLabel(x.ay) + (x.hesap ? " · " + hAd(x.hesapBilgi) : "") + " " + fx(x.eski, ke.paraEski) + " " + KJ.ok + " " + fx(x.yeni, ke.paraEski)).join("; ") + (ke.aylar.length > 3 ? "…" : "");
     const m = ke.para
       ? t("Eşitlemeyle gelen ayar defterin para birimini değiştirdi ({eski} → {yeni}); kapanmış aylar etkilenmiş olabilir. Ayarlar’ı kontrol edin.", { eski: ke.paraEski, yeni: ke.paraYeni }) + (liste ? " " + liste : "")
       : t("Eşitlemeyle gelen ayar kapanmış ayların devrini değiştirdi: {liste}. Ayarlar’ı kontrol edin.", { liste });
@@ -1093,15 +1114,15 @@
   // The copy written to the cloud: without this device's own settings.
   function uzakHali(D, cihaz) {
     const a = {}; for (const k in nesne(D.ayarlar)) if (!YEREL_AYAR.includes(k)) a[k] = D.ayarlar[k];
-    return { uygulama: "Kasa Jurnali", surum: 2, kaydedilme: new Date().toISOString(), cihaz: cihaz || "", ayarlar: a, kayitlar: D.kayitlar || [], silinenler: D.silinenler || {} };
+    return { uygulama: "Yachting Master", surum: 2, kaydedilme: new Date().toISOString(), cihaz: cihaz || "", ayarlar: a, kayitlar: D.kayitlar || [], silinenler: D.silinenler || {} };
   }
 
   Object.assign(KJ, {
     setLang, t, pad, r2, tl, num, qty, fx, dec, pct, ltStr, perL, CUR, curName, PARALAR, setPara, paraKodu, paraSym, kurStr, tp,
-    KUR_KAYNAKLARI, dovizAlanlari, paraToplam, caprazKur, paraTablosu, kurlarFor, kurGecerli, hatirlananKur, kurHatirla, paraTani, paraUyumsuz, hesabaGirer, dislamaNedeni, dislananlar, eskiParaUyari, eskiParaOnayi, disaIadeSayisi, bagliDisarida, acilisGecerli, gecersizAcilis, kayitParasi, kayitGecerli, kayitTemizle, defterTemizle, tarihGecerli, temizMetni, temizlenenGecerli, xlsTarih, xlsSatirTarihi, paraOfSet: paraOf, todayISO, curYM, monthName, monthLabel, shortMon, addMonth, dmy, dateTime, esc, lower,
+    KUR_ONDALIK, KUR_KAYNAKLARI, KURSUZ, dovizAlanlari, paraToplam, caprazKur, paraTablosu, kurlarFor, kurGecerli, hatirlananKur, kurHatirla, paraTani, paraUyumsuz, hesabaGirer, dislamaNedeni, dislananlar, eskiParaUyari, eskiParaOnayi, disaIadeSayisi, bagliDisarida, acilisGecerli, gecersizAcilis, kayitParasi, kayitGecerli, kayitTemizle, defterTemizle, tarihGecerli, temizMetni, temizlenenGecerli, xlsTarih, xlsSatirTarihi, paraOfSet: paraOf, todayISO, curYM, monthName, monthLabel, shortMon, addMonth, dmy, dateTime, esc, lower,
     isIn, isOut, isTr, isIade, sums, cmpEntry, kasaFor, hesapFor, ozetFor, runningMap, eskiMod, eskiDefter, kayitIndeksi, kasaEtki, kasadaMi, kuralEtkisi, HESAP_TURLERI, VARSAYILAN_HESAPLAR, hesaplar, hesapBul, hesapOf, hesapTur, etki, monthRange, ayMi, monthsWithData, isClosed, degisiklikEngeli, hesapEngeli, kapaliAyikla, tutarGecerli, TUTAR_USTSINIR, gecersizKayitlar, CATS, catLabel, catKey, guessCat, payName, paySplit, catSplit,
-    DILLER, LOC, DIL_ADI, dilGecerli, dilBul, sozluk, yasalNot,
-    isFuel, fuelStats, parseLt, toNum, toNumInput, toNumKutu, amountNote, xlsAlan, xlsSatirTuru, xlsSayfaTuru, xlsOdemeTransferMi, xlsHesapEsle, xlsToplamEtiketi, xlsOdeme,
+    DILLER, RTL_DILLER, LOC, DIL_ADI, dilGecerli, dilBul, sozluk, yasalNot,
+    isFuel, fuelStats, parseLt, okMetni, rakamLatin, toNum, toNumInput, toNumKutu, amountNote, xlsAlan, xlsSatirTuru, xlsSayfaTuru, xlsOdemeTransferMi, xlsHesapEsle, xlsToplamEtiketi, xlsOdeme,
     YEREL_AYAR, damga, sabit, ayarFarki, birlestir, kapaliDonemEtkisi, kapaliDonemMetni, ayniMi, uzakHali, zamanOf
   });
   setLang("tr"); setPara("TRY");

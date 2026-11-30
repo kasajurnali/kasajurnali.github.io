@@ -1,4 +1,4 @@
-/* Yachting Jurnal — printable A4 cash report. Built from the data the program injects. */
+/* Yachting Master — printable A4 cash report. Built from the data the program injects. */
 "use strict";
 (function () {
   const K = window.KJ;
@@ -17,14 +17,14 @@
   const set = Object.assign({ opening: null, openingDate: null, name: "", preparedBy: "", approvedBy: "", closed: [] }, df.ayarlar || {});
   K.setLang(D.dil || set.lang || "tr");
   K.setPara(set.para);
-  document.documentElement.lang = K.lang;
+  document.documentElement.lang = K.lang; document.documentElement.dir = K.dir || "ltr";
   const { tl, num, esc, dmy, monthLabel, addMonth, isIn, t, pad } = K;
   const months = (D.aylar || []).slice().sort();
   const run = K.runningMap(items, set);
   const made = D.olusturma ? new Date(D.olusturma) : new Date();
   const madeStr = dmy(made.getFullYear() + "-" + pad(made.getMonth() + 1) + "-" + pad(made.getDate()));
   const token = encodeURIComponent(D.token || "");
-  const name = set.name || "Yachting Jurnal";
+  const name = set.name || "Yachting Master";
   const inMonth = m => items.filter(e => (e.date || "").slice(0, 7) === m && K.tutarGecerli(e)).sort(K.cmpEntry);
   const sirketAd = D.sirket && D.sirket.ad ? String(D.sirket.ad).trim() : "";
   // consolidated cover (several boats): computed here when the boats' books are sent, used as is when already computed
@@ -43,7 +43,7 @@
   const flags = '<span class="ics" aria-hidden="true"><i class="k"></i><i class="a"></i><i class="s"></i><i class="a"></i></span>';
   let sirketBas = !!sirketAd;   // the company name goes on the cover (first page) only
   const head = (title, period, status, kurum) =>
-    '<header class="rh"><div><div class="ust">' + flags + '<span>Yachting Jurnal</span></div>' + (sirketBas ? (sirketBas = false, '<div class="sirket">' + esc(sirketAd) + '</div>') : "") + '<div class="kurum">' + esc(kurum || name) + '</div><h1>' + esc(title) + '</h1></div>' +
+    '<header class="rh"><div><div class="ust">' + flags + '<span>Yachting Master</span></div>' + (sirketBas ? (sirketBas = false, '<div class="sirket">' + esc(sirketAd) + '</div>') : "") + '<div class="kurum">' + esc(kurum || name) + '</div><h1>' + esc(title) + '</h1></div>' +
     '<div class="rh-r"><div class="etk">' + esc(t("Dönem")) + '</div><div class="donem">' + esc(period) + '</div><div class="meta">' + esc(t("Rapor tarihi: {tarih}", { tarih: madeStr })) + '</div>' + (status || "") + '</div></header>';
 
   const VARS = Object.assign(Object.create(null), { nakit: "Nakit kasa", kart: "Kredi kartı", banka: "Banka hesabı" });
@@ -142,12 +142,12 @@
       const inn = isIn(e), tr = K.isTr(e), iade = K.isIade(e), hid = K.hesapOf(e, ix), note = [K.amountNote(e), e.note].filter(Boolean).join(" · ");
       const dn = K.dislamaNedeni ? K.dislamaNedeni(e, set, ix) : null, disi = !!dn && dn !== "tutar";   // CT-T6: a row that is not in the totals (a refund of an excluded entry, a reset book's old entry...) says so
       const kasada = eski ? !tr : nakitMi(hid) || (tr && nakitMi(e.hedef)), kasaRun = eski || nakitMi(hid);
-      html += '<tr><td class="mono tarih">' + esc(dmy(e.date)) + '</td><td>' + esc(e.vendor || "") + '</td><td>' + esc(e.desc || "") + (ek[e.id] ? '<span class="ek">' + esc(t("EK {n}", { n: ek[e.id] })) + '</span>' : "") + (note ? '<span class="alt">' + esc(note) + '</span>' : "") + (disi ? '<span class="alt toplamdisi" style="color:var(--red);font-weight:600">' + esc(t("toplam dışı")) + '</span>' : "") + '</td><td class="k">' + esc(inn ? t("Gelen para") : tr ? t("Transfer") : (iade ? (onceki.has(e.id) ? t("Önceki dönem iadesi") : t("İade")) + " · " : "") + K.catLabel(e.cat)) + '</td><td class="k">' + esc(tr ? hesapAd(hid) + " → " + hesapAd(e.hedef) : eski ? odemeEski(e) : hesapAd(hid)) + '</td>' +
+      html += '<tr><td class="mono tarih">' + esc(dmy(e.date)) + '</td><td>' + esc(e.vendor || "") + '</td><td>' + esc(e.desc || "") + (ek[e.id] ? '<span class="ek">' + esc(t("EK {n}", { n: ek[e.id] })) + '</span>' : "") + (note ? '<span class="alt">' + esc(note) + '</span>' : "") + (disi ? '<span class="alt toplamdisi" style="color:var(--red);font-weight:600">' + esc(t("toplam dışı")) + '</span>' : "") + '</td><td class="k">' + esc(inn ? t("Gelen para") : tr ? t("Transfer") : (iade ? (onceki.has(e.id) ? t("Önceki dönem iadesi") : t("İade")) + " · " : "") + K.catLabel(e.cat)) + '</td><td class="k">' + esc(tr ? K.okMetni(hesapAd(hid), hesapAd(e.hedef)) : eski ? odemeEski(e) : hesapAd(hid)) + '</td>' +
         '<td class="n">' + (inn || tr ? "" : (iade ? "−" : "") + num(e.amount)) + '</td><td class="n g">' + (inn ? num(e.amount) : "") + '</td><td class="n' + (kasada && run[e.id] < 0 ? " eksi" : " k") + '">' + (kasada && kasaRun ? num(run[e.id]) : kasada ? "+" + num(e.amount) : "—") + '</td></tr>';
     });
     html += '<tr class="toplam"><td colspan="5">' + esc(t("Toplam")) + '</td><td class="n">' + num(o.gider) + '</td><td class="n g">' + num(o.gelir) + '</td><td class="n"></td></tr>' +
       '<tr class="kalan' + (k.kalan < 0 ? " acik" : "") + '"><td colspan="7">' + esc((k.kalan < 0 ? t("Kasa açığı") : eski ? t("Kalan kasa") : t("Kalan nakit kasa")) + " (" + t("Devir + kasaya giren − kasadan çıkan") + ")") + '</td><td class="n">' + num(k.kalan) + '</td></tr></tbody></table>';
-    if (closed) html += '<div class="damga"><b>' + esc("✓ " + t("Dönem kapandı")) + '</b><span>' + esc(t("Kalan kasa")) + ' <b class="mono" style="letter-spacing:0;text-transform:none;color:var(--ink)">' + tl(k.kalan) + '</b> → ' + esc(t("{ay} devrine geçti", { ay: monthLabel(addMonth(m, 1)) })) + '</span></div>';
+    if (closed) html += '<div class="damga"><b>' + esc("✓ " + t("Dönem kapandı")) + '</b><span>' + esc(t("Kalan kasa")) + ' <b class="mono" style="letter-spacing:0;text-transform:none;color:var(--ink)">' + tl(k.kalan) + '</b> ' + K.ok + ' ' + esc(t("{ay} devrine geçti", { ay: monthLabel(addMonth(m, 1)) })) + '</span></div>';
 
     // lower panels
     html += paneller(its, o.gider, false);
@@ -190,7 +190,7 @@
       if (c.kategoriler.length) h += '<table class="ozt kat">' + c.kategoriler.map(([k, v]) => '<tr><td>' + esc(K.catLabel(k)) + '<div class="cubuk p"><i style="width:' + Math.max(1.5, Math.abs(v) / cmax * 100).toFixed(1) + '%"></i></div></td><td class="y n">' + (c.net > 0 ? K.pct(Math.round(v / c.net * 100)) : "") + '</td><td class="n">' + tl(v) + '</td></tr>').join("") + '</table>';
       h += '<table class="defter ekst"><colgroup><col style="width:18.5mm"><col style="width:38mm"><col><col style="width:26mm"><col style="width:24mm"></colgroup><thead><tr><th>' + esc(t("Tarih")) + '</th><th>' + esc(t("Firma")) + '</th><th>' + esc(t("Açıklama")) + '</th><th>' + esc(t("Kategori")) + '</th><th class="n">' + esc(t("Tutar")) + '</th></tr></thead><tbody>' +
         c.liste.map(e => { const tr = K.isTr(e), inn = isIn(e), iade = K.isIade(e), note = K.amountNote(e);
-          return '<tr><td class="mono tarih">' + esc(dmy(e.date)) + '</td><td>' + esc(e.vendor || "") + '</td><td>' + esc(e.desc || "") + (note ? '<span class="alt">' + esc(note) + '</span>' : "") + '</td><td class="k">' + esc(tr ? t("Transfer") + " · " + (e.hedef === c.id ? hesapAd(K.hesapOf(e)) + " →" : "→ " + hesapAd(e.hedef)) : inn ? t("Gelen para") : (iade ? t("İade") + " · " : "") + K.catLabel(e.cat)) + '</td>' +
+          return '<tr><td class="mono tarih">' + esc(dmy(e.date)) + '</td><td>' + esc(e.vendor || "") + '</td><td>' + esc(e.desc || "") + (note ? '<span class="alt">' + esc(note) + '</span>' : "") + '</td><td class="k">' + esc(tr ? t("Transfer") + " · " + (e.hedef === c.id ? hesapAd(K.hesapOf(e)) + " " + K.ok : K.ok + " " + hesapAd(e.hedef)) : inn ? t("Gelen para") : (iade ? t("İade") + " · " : "") + K.catLabel(e.cat)) + '</td>' +
             '<td class="n' + (iade || inn || (tr && e.hedef === c.id) ? " g" : "") + '">' + (iade || inn || (tr && e.hedef === c.id) ? "−" : "") + num(e.amount) + '</td></tr>'; }).join("") +
         '<tr class="toplam"><td colspan="4">' + esc(t("Net harcama")) + '</td><td class="n">' + num(c.net) + '</td></tr></tbody></table></div>';
     });
@@ -201,7 +201,7 @@
           '<table class="defter ekst"><colgroup><col style="width:18.5mm"><col style="width:34mm"><col><col style="width:23mm"><col style="width:23mm"><col style="width:25mm"></colgroup><thead><tr><th>' + esc(t("Tarih")) + '</th><th>' + esc(t("Firma")) + '</th><th>' + esc(t("Açıklama")) + '</th><th class="n">' + esc(t("Giriş")) + '</th><th class="n">' + esc(t("Çıkış")) + '</th><th class="n">' + esc(t("Bakiye")) + '</th></tr></thead><tbody>' +
           '<tr class="devir"><td class="mono tarih">' + esc(dmy(m + "-01")) + '</td><td colspan="4">' + esc(t("Devir · önceki dönemden kalan bakiye")) + '</td><td class="n' + (b.devir < 0 ? " eksi" : "") + '">' + num(b.devir) + '</td></tr>' +
           b.satirlar.map(r => { const e = r.e, tr = K.isTr(e);
-            return '<tr><td class="mono tarih">' + esc(dmy(e.date)) + '</td><td>' + esc(e.vendor || "") + '</td><td>' + esc(e.desc || (tr ? t("Transfer") : "")) + (tr ? '<span class="alt">' + esc(hesapAd(K.hesapOf(e)) + " → " + hesapAd(e.hedef)) + '</span>' : "") + '</td><td class="n g">' + (r.giris ? num(r.giris) : "") + '</td><td class="n">' + (r.cikis ? num(r.cikis) : "") + '</td><td class="n' + (r.bakiye < 0 ? " eksi" : "") + '">' + num(r.bakiye) + '</td></tr>'; }).join("") +
+            return '<tr><td class="mono tarih">' + esc(dmy(e.date)) + '</td><td>' + esc(e.vendor || "") + '</td><td>' + esc(e.desc || (tr ? t("Transfer") : "")) + (tr ? '<span class="alt">' + esc(K.okMetni(hesapAd(K.hesapOf(e)), hesapAd(e.hedef))) + '</span>' : "") + '</td><td class="n g">' + (r.giris ? num(r.giris) : "") + '</td><td class="n">' + (r.cikis ? num(r.cikis) : "") + '</td><td class="n' + (r.bakiye < 0 ? " eksi" : "") + '">' + num(r.bakiye) + '</td></tr>'; }).join("") +
           '<tr class="toplam"><td colspan="3">' + esc(t("Toplam")) + '</td><td class="n g">' + num(b.giris) + '</td><td class="n">' + num(b.cikis) + '</td><td class="n"></td></tr>' +
           '<tr class="kalan' + (b.kalan < 0 ? " acik" : "") + '"><td colspan="5">' + esc(t("Dönem sonu bakiye")) + '</td><td class="n">' + num(b.kalan) + '</td></tr></tbody></table></div>';
       });

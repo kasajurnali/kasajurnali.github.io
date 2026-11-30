@@ -1,4 +1,4 @@
-/* Yachting Jurnal — receipt text parser (the pure part of "Fişi oku").
+/* Yachting Master — receipt text parser (the pure part of "Fişi oku").
    Takes the raw text an OCR engine read from a receipt and returns SUGGESTIONS: amount (whole kuruş), currency, date,
    merchant, category, VAT. No page, no storage, no network, no floating point sums: amounts are cut out of the text as
    digit strings and turned into whole kuruş (integer) by string rules. Used by ocr.js (the page) and the node tests.
@@ -60,7 +60,8 @@
   // every amount in a line, in order of appearance: [{ kurus, guven, ondalik }]; percentages ("%20", "20%") and times are not amounts
   const TOKEN = /\d[\d.,]*(?: \d{3}(?:[.,]\d{1,2})?(?!\d))*/g;
   // OCR often reads a zero as the letter O inside a number ("1.7O5,25"): an O/o touching a digit or a separator of a number is a zero (F-30)
-  const sifirla = x => String(x).replace(/(?<=[\d.,])[Oo](?=[\d.,]|(?![A-Za-z]))|(?<![A-Za-z])[Oo](?=\d)/g, "0");
+  const SIFIR_RE = /(?<=[\d.,])[Oo](?=[\d.,Oo]|(?![A-Za-z]))|(?<![A-Za-z])[Oo](?=\d)|(?<![A-Za-z\d])[Oo](?=[.,]\d)/g;
+  const sifirla = x => { let y = String(x); for (let i = 0; i < 4; i++) { const z = y.replace(SIFIR_RE, "0"); if (z === y) break; y = z; } return y; };   // repeated: "1OO,OO" has O next to O
   function satirTutarlari(satir) {
     const out = [], s = sifirla(satir);
     TOKEN.lastIndex = 0;
@@ -70,7 +71,7 @@
       const onceki = s.slice(Math.max(0, bas - 2), bas), sonraki = s.slice(son, son + 2);
       if (/%$/.test(onceki) || /^\s*%/.test(sonraki)) continue;           // a rate
       if (/^:\d{2}/.test(sonraki) || /\d:$/.test(onceki)) continue;          // a time 12:34
-      if (/[A-Za-z]$/.test(s.slice(0, bas)) && !/(?:TL|TRY|EUR|USD|GBP|CHF|AED)$/i.test(s.slice(0, bas))) continue;   // a code like "A101", "No1234"
+      if (/[A-Za-z]$/.test(s.slice(0, bas)) && !/(?:TL|TRY|EUR|USD|GBP|CHF|AED|RUB)$/i.test(s.slice(0, bas))) continue;   // a code like "A101", "No1234"
       if (/[-/]\d/.test(s.slice(son, son + 2)) || /\d[-/]$/.test(onceki)) continue;                                      // a date piece
       let tk = m[0].replace(/[.,]+$/, "");
       const r = tutarKurus(tk);
@@ -78,7 +79,9 @@
         // A space can join a quantity and a price ("2 125,50" = 2 pieces, 125,50) just as well as it can be a thousands mark (CT-O4):
         // such a number is NEVER sure (confidence ≤ 0.45, so the form is not filled) and its other reading is kept as an alternative.
         const bosluk = / /.test(tk), alt = bosluk ? tutarKurus(tk.slice(tk.lastIndexOf(" ") + 1)) : null;
-        out.push({ kurus: r.kurus, guven: bosluk ? Math.min(r.guven, 0.45) : r.guven, ondalik: /[.,]\d{1,2}$/.test(tk.replace(/(\d) (?=\d{3})/g, "$1")), alt: alt ? alt.kurus : null });
+        // A letter O/o read as a zero (CT-O15): the digit is a guess of the engine, so the amount is NEVER sure (≤ 0.45, shown as a candidate only)
+        const harf = satir.slice(bas, son) !== m[0];
+        out.push({ kurus: r.kurus, guven: (bosluk || harf) ? Math.min(r.guven, 0.45) : r.guven, harf, ondalik: /[.,]\d{1,2}$/.test(tk.replace(/(\d) (?=\d{3})/g, "$1")), alt: alt ? alt.kurus : null });
       }
     }
     return out;
@@ -122,12 +125,12 @@
       if (!tutarlar.length && i + 1 < satirlarDizisi.length) {        // the number sits on the next line, and the next line is ONLY a number (F-30)
         const sl = satirlarDizisi[i + 1];
         const n = satirTutarlari(sl);
-        if (n.length && !/\p{L}{2}/u.test(sl.replace(/(?:TL|TRY|EUR|USD|GBP|CHF|AED)\b/gi, ""))) { tutarlar = n; sonraki = true; }
+        if (n.length && !/\p{L}{2}/u.test(sl.replace(/(?:TL|TRY|EUR|USD|GBP|CHF|AED|RUB)\b/gi, ""))) { tutarlar = n; sonraki = true; }
       }
       if (!tutarlar.length) return;
       const t = tutarlar[tutarlar.length - 1];                         // the amount is the last number of its line ("TOPLAM  *125,50")
       const eksi = /-\s*\d[\d.,]*\s*(?:TL|TRY|EUR|USD|GBP|€|₺|\$|£)?\s*$/i.test(sifirla(satir)) || /\d[.,]\d{2}\s*-\s*$/.test(satir) || /\(\s*\d[\d.,]*\s*\)\s*$/.test(satir);
-      adaylar.push({ kurus: t.kurus, alt: t.alt, oncelik: guclu ? 1 : 0.85, guven: t.guven, ondalik: t.ondalik, satir: i, sonraki, eksi });
+      adaylar.push({ kurus: t.kurus, alt: t.alt, oncelik: guclu ? 1 : 0.85, guven: t.guven, harf: t.harf, ondalik: t.ondalik, satir: i, sonraki, eksi });
     });
     if (adaylar.length) {
       // strongest keyword first, then the LAST such line (a receipt ends with its total), then the sure format
@@ -144,7 +147,7 @@
       // a refund slip: a minus sign on the total, or refund words in the first lines / the total line (F-28)
       const ust = katla(satirlarDizisi.slice(0, 6).join(" ") + " " + satirlarDizisi[en.satir]);
       const iade = en.eksi || (IADE.test(ust) && !IADE_DEGIL.test(ust));
-      return { kurus: en.kurus, guven: Math.round(guven * 100) / 100, kaynak: "toplam", iade, capraz: diger, adaylar: [...new Set(adaylar.reduce((x, a) => x.concat(a.alt ? [a.kurus, a.alt] : [a.kurus]), []))] };
+      return { kurus: en.kurus, guven: Math.round(guven * 100) / 100, kaynak: "toplam", iade, harf: !!en.harf, capraz: diger, adaylar: [...new Set(adaylar.reduce((x, a) => x.concat(a.alt ? [a.kurus, a.alt] : [a.kurus]), []))] };
     }
     // no total line: the biggest amount WITH decimals; unsure by nature
     let en = null;
@@ -152,7 +155,7 @@
       if (TOPLAM_DISI.test(katla(satir)) && !/toplam|total/.test(katla(satir))) continue;
       for (const t of satirTutarlari(satir)) if (t.ondalik && (!en || t.kurus > en.kurus)) en = t;
     }
-    return en ? { kurus: en.kurus, guven: 0.3, kaynak: "enBuyuk", iade: false, adaylar: [en.kurus] } : null;
+    return en ? { kurus: en.kurus, guven: 0.3, kaynak: "enBuyuk", iade: false, harf: !!en.harf, adaylar: [en.kurus] } : null;
   }
 
   // Cross-check of the chosen total with the payment lines (F-31). Returns true (something confirms it), false (something that must
@@ -209,7 +212,7 @@
   /* ---------------- currency ---------------- */
   const PARA_KALIPLARI = [
     ["TRY", /₺|\bTL\b|\bTRY\b|T\.L\./i], ["EUR", /€|\bEUR\b|\bEURO\b/i], ["USD", /\$|\bUSD\b|\bUS\s?DOLLAR/i],
-    ["GBP", /£|\bGBP\b/i], ["CHF", /\bCHF\b|\bSFr\b/i], ["AED", /\bAED\b|\bDH\b|\bDHS\b/i],
+    ["GBP", /£|\bGBP\b/i], ["CHF", /\bCHF\b|\bSFr\b/i], ["AED", /\bAED\b|\bDH\b|\bDHS\b/i], ["RUB", /₽|\bRUB\b|\bRUR\b/i],
   ];
   function paraBul(metin, toplamSatiri) {
     const say = {};
@@ -316,10 +319,10 @@
   // secenek.bugun = [y, m, d] (tests); returns { tutarKurus, para, tarih, isletme, kdvKurus, kategori, guven:{...}, bos }
   function ayikla(metin, secenek) {
     const sat = satirlar(metin), s = secenek || {};
-    const r = { tutarKurus: null, para: "", tarih: "", tarihBelirsiz: false, isletme: "", kdvKurus: null, kategori: "", guven: {}, adaylar: [], iade: false, bos: true };
+    const r = { tutarKurus: null, para: "", tarih: "", tarihBelirsiz: false, isletme: "", kdvKurus: null, kategori: "", guven: {}, adaylar: [], iade: false, harf: false, bos: true };
     if (!sat.length || (metin || "").replace(/\s/g, "").length < 6) return r;
     const t = toplamBul(sat);
-    if (t && t.guven >= 0.3) { r.tutarKurus = t.kurus; r.guven.tutar = t.guven; r.adaylar = t.adaylar; }
+    if (t && t.guven >= 0.3) { r.tutarKurus = t.kurus; r.guven.tutar = t.guven; r.harf = !!t.harf; r.adaylar = t.adaylar; }
     // a refund slip: the amount is never suggested (the user enters it by hand as a refund) (F-28)
     if (t && t.iade && r.tutarKurus != null) { r.iade = true; r.guven.tutar = Math.min(r.guven.tutar, 0.2); }
     const toplamSatiri = t && t.kaynak === "toplam" ? sat.find(x => satirTutarlari(x).some(y => y.kurus === t.kurus) && TOPLAM_NORMAL.test(katla(x))) : "";

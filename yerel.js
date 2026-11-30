@@ -1,4 +1,4 @@
-/* Yachting Jurnal — the iPhone app's own storage. It runs inside the service worker (sw.js) and answers the same
+/* Yachting Master — the iPhone app's own storage. It runs inside the service worker (sw.js) and answers the same
    requests as the computer program (app/sunucu.go + app/veri.go), so the window code is the same on both.
    Everything is kept in the app's IndexedDB on the phone: the book, receipt photos and daily backups. */
 "use strict";
@@ -31,7 +31,7 @@
   let kuyruk = Promise.resolve();
   const sirayla = f => { const p = kuyruk.then(f, f); kuyruk = p.catch(() => { }); return p; };
 
-  const bos = () => ({ uygulama: "Kasa Jurnali", surum: 2, kaydedilme: "", ayarlar: {}, kayitlar: [], silinenler: {} });
+  const bos = () => ({ uygulama: "Yachting Master", surum: 2, kaydedilme: "", ayarlar: {}, kayitlar: [], silinenler: {} });
   // Several boats (tekne.js): the first boat ("ana") keeps the keys it always had ("defter", "rev");
   // further boats use "defter:<id>" and "rev:<id>". The list of boats is "tekneler" (+ "tekneler-rev").
   const ANA = "ana", TEKNE = /^[a-z0-9]{1,32}$/;
@@ -60,7 +60,7 @@
       const ys = (await anahtarlar("yedek")).filter(k => String(k).startsWith(on)).sort().reverse();
       for (const k of ys.slice(30)) await sil("yedek", k);
     }
-    df.uygulama = "Kasa Jurnali"; df.surum = 2; df.kaydedilme = new Date().toISOString();
+    df.uygulama = "Yachting Master"; df.surum = 2; df.kaydedilme = new Date().toISOString();
     await tx("kv", "readwrite", s => { s.put(df, anahtar("defter", tekne)); s.put(rev + 1, anahtar("rev", tekne)); });
     return rev + 1;
   }
@@ -253,7 +253,7 @@
     "Rapor bulunamadı": "Report not found", "Tekne bulunamadı": "Boat not found", "geçersiz tekne kimliği": "invalid boat id", "geçersiz tekne durumu": "invalid boat status", "geçersiz tekne adı": "invalid boat name", "geçersiz şirket adı": "invalid company name", "geçersiz istek": "invalid request", "Bu işlem iPhone uygulamasında yok.": "This is not available in the iPhone app."
   };
   // the window's languages; this storage's own messages exist in Turkish and English (English for all but Turkish)
-  const DILLER = ["tr", "en", "fr", "it", "es", "de", "el"];
+  const DILLER = ["tr", "en", "fr", "it", "es", "de", "el", "ru", "ar"];
   const dilOf = d => DILLER.includes(d) ? d : "";
   const cevir = (dil, m) => dil && dil !== "tr" ? (EN[m] || m.split(": ").map(p => EN[p] || p).join(": ")) : m;
 
@@ -338,15 +338,15 @@
     const q = url.searchParams, aylar = (q.get("ay") || "").split(",").filter(a => /^\d{4}-\d{2}$/.test(a));
     const dil = dilOf(q.get("dil")) || dilOf(dil0) || "tr";
     if (!aylar.length) return new Response(cevir(dil, "Rapor bulunamadı"), { status: 404 });
-    const sablon = await caches.match(new URL("rapor.html", g.registration.scope).href);
+    const sablon = await caches.match(new URL("rapor.html", g.registration.scope).href, { ignoreSearch: true });
     if (!sablon) return new Response("rapor.html", { status: 500 });
     const tekne = q.get("tekne") || ANA;
     if (tekne !== ANA && !(await indeksAl()).x.tekneler.some(t => t.id === tekne)) return new Response(cevir(dil, "Tekne bulunamadı"), { status: 404 });
     const { df } = await defterAl(tekne);
     const veri = JSON.stringify({ defter: df, aylar, fotograflar: q.get("foto") !== "0", yazdir: false, kartEkstresi: q.get("kart") === "1", dil, olusturma: new Date().toISOString(), token: "", surum: g.KJ_SURUM || "", ortam: "web" }).replace(/</g, "\\u003c");
     const T = dil !== "tr"
-      ? { alt: "Prepared with Yachting Jurnal · For information only; not an official accounting record.", sayfa: '"Page " counter(page) " of " counter(pages)', yazdir: "Print / PDF", geri: "‹ Back" }
-      : { alt: "Yachting Jurnal ile hazırlanmıştır · Bilgi amaçlıdır; resmî muhasebe kaydı yerine geçmez.", sayfa: '"Sayfa " counter(page) " / " counter(pages)', yazdir: "Yazdır / PDF", geri: "‹ Geri" };
+      ? { alt: "Prepared with Yachting Master · For information only; not an official accounting record.", sayfa: '"Page " counter(page) " of " counter(pages)', yazdir: "Print / PDF", geri: "‹ Back" }
+      : { alt: "Yachting Master ile hazırlanmıştır · Bilgi amaçlıdır; resmî muhasebe kaydı yerine geçmez.", sayfa: '"Sayfa " counter(page) " / " counter(pages)', yazdir: "Yazdır / PDF", geri: "‹ Geri" };
     let h = await sablon.text();
     h = h.split("{{DIL}}").join(dil).split("{{ALT}}").join(T.alt).split("{{SAYFA}}").join(T.sayfa).split("{{YAZDIR}}").join(T.yazdir)
       .split("{{GERI}}").join('<a class="geri" href="./">' + T.geri + "</a>");

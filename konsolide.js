@@ -1,4 +1,4 @@
-/* Yachting Jurnal — report calculations that build on hesap.js: the consolidated (several boats) summary
+/* Yachting Master — report calculations that build on hesap.js: the consolidated (several boats) summary
    and the monthly card statements / bank account movements. Pure functions: no page, no storage.
    Used by the PDF report (rapor.js), the Excel export (app.js) and the tests (node). */
 "use strict";
@@ -152,7 +152,7 @@
     const kartlar = []; ekstreler.forEach(c => { if (!kartlar.some(x => x.id === c.id)) kartlar.push(c); });
     if (!kartlar.length) return null;
     const TH = t("Harcama"), TI = t("İade"), TO = t("Ödeme / transfer");
-    put("A1", set.name || "Yachting Jurnal", "baslik");
+    put("A1", set.name || "Yachting Master", "baslik");
     put("A2", t("Kart ekstresi") + " · " + donemYazi(aylar) + (paraOf(set) !== "TRY" ? " · " + paraOf(set) : ""), "etiket");
     ["Kart / hesap", "Sahibi", "Son 4 hane", "İşlem", "Toplam harcama", "İadeler", "Net harcama"].forEach((x, i) => put("ABCDEFG"[i] + "4", up(t(x)), i >= 3 ? "basliksatirsag" : "basliksatir"));
     const satirlar = [];
@@ -178,7 +178,7 @@
     satirlar.forEach(({ c, e }, i) => {
       const r = ilk + i, trf = K.isTr(e), iade = K.isIade(e), giris = K.isIn(e) || (trf && e.hedef === c.id);
       put("A" + r, serial(e.date), "tarih"); put("B" + r, hesapEtiket(set, c.id), "metin"); put("C" + r, e.vendor || "", "metin");
-      put("D" + r, [e.desc || "", trf ? hesapEtiket(set, K.hesapOf(e)) + " → " + hesapEtiket(set, e.hedef) : "", K.amountNote(e)].filter(Boolean).join(" · "), "metin");
+      put("D" + r, [e.desc || "", trf ? K.okMetni(hesapEtiket(set, K.hesapOf(e)), hesapEtiket(set, e.hedef)) : "", K.amountNote(e)].filter(Boolean).join(" · "), "metin");
       put("E" + r, trf || K.isIn(e) ? "" : (iade ? t("İade") + " · " : "") + K.catLabel(e.cat), "metin");
       put("F" + r, trf || K.isIn(e) ? TO : iade ? TI : TH, "metin");
       put("G" + r, (iade || giris ? -1 : 1) * (+e.amount || 0), P); put("H" + r, String(c.id), "metin");

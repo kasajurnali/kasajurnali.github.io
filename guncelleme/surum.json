@@ -1,13 +1,13 @@
 {
- "surum": "3.1.0",
- "tarih": "2026-11-28",
+ "surum": "3.2.0",
+ "tarih": "2026-11-30",
  "notlar": {
-  "en": "New: read a receipt photo and fill in the amount, date and merchant as suggestions (Pro; reading happens on your device, you check and save). When you create a PDF or Excel report you are asked whether to include the receipts; receipts are also kept in your Google Drive under Yachting Jurnal › Boat › Month folders. On first launch you choose the ledger currency. Clearer names (expense, money in, company). Sync and security improvements.",
-  "tr": "Yeni: Fiş fotoğrafından tutar, tarih ve işyerini okuyup formu önerilerle doldurma (Pro; okuma cihazınızda yapılır, siz kontrol edip kaydedersiniz). PDF ve Excel raporu alırken fişlerin rapora eklenip eklenmeyeceği sorulur; fişler Google Drive'ınızda Yachting Jurnal › Tekne › Ay klasörlerinde de saklanır. İlk açılışta defterin para birimini seçersiniz. Daha anlaşılır adlar (harcama, gelen para, firma). Eşitleme ve güvenlik iyileştirmeleri."
+  "en": "Yachting Jurnal is now Yachting Master! New name, new web address (yachtingmaster.com), a fresh design, Arabic and Russian (9 languages in total), and short intro and how-to videos on the home page. Note: the background music button was removed.",
+  "tr": "Yachting Jurnal artık Yachting Master! Yeni ad, yeni internet adresi (yachtingmaster.com), yepyeni tasarım, Arapça ve Rusça dil desteği (toplam 9 dil), ana sayfada kısa tanıtım ve nasıl-yapılır videoları. Not: fon müziği düğmesi kaldırıldı."
  },
- "dosya": "https://yachtingjurnal.com/guncelleme/KasaJurnali-Kurulum-3.1.0.exe",
- "boyut": 31477248,
- "sha256": "3a9d1a5a10d3d836de3e5f001e84f2b550717d8530d1422ef682fc8ebf11e046",
- "adres": "https://yachtingjurnal.com/guncelleme/",
- "imza": "LxBq5ugk5xy+H15D13iv7HOz7pKGd6W+8Edaz5qPs1j2a2ooNd8ykxPU7BtWtB2+nyWz3eQBwhQAZ/TUy1SeDA=="
+ "dosya": "https://yachtingmaster.com/guncelleme/YachtingMaster-Kurulum-3.2.0.exe",
+ "boyut": 60785152,
+ "sha256": "5dbb92bf9ed9d92dc9a5d0d871ee8d63945fa23bdf3f34d7c8d4b0d332d7b437",
+ "adres": "https://yachtingmaster.com/guncelleme/",
+ "imza": "9bbZSwTHm2mGIXYj/OOkNoKsQieBCHzbijaL8wi33B0LtI+roUfGcNoz0Dtr8nFv0w2Gg/PKkQ/mEU8V2hbIBQ=="
 }

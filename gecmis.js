@@ -1,4 +1,4 @@
-/* Yachting Jurnal — değişiklik geçmişi (yerel denetim izi).
+/* Yachting Master — değişiklik geçmişi (yerel denetim izi).
    1) Bir kayıt düzenlendiğinde, değişen alanların ÖNCEKİ değerleri, zaman ve (varsa) cihaz/kişi kaydın içindeki
       `gecmis` dizisine eklenir (en yeni 20 değişiklik tutulur):
         gecmis: [{ zaman: ISO, kim: "PC · ad@ornek.com", eski: { amount: 1200, desc: "..." } },
@@ -121,7 +121,8 @@
     const t = K.t;
     if (v == null || v === "") return t("(boş)");
     if (k === "amount") return K.tl(v);
-    if (k === "fxAmount" || k === "fxRate" || k === "lt") return K.qty(v);
+    if (k === "fxRate") return K.kurStr(v);   // R-F1: the rate as stored (10 significant digits); qty would show 0,010845 as 0,01
+    if (k === "fxAmount" || k === "lt") return K.qty(v);
     if (k === "date") return K.dmy(String(v));
     if (k === "type") return t(TUR[v] || String(v));
     if (k === "cat") return K.catLabel(v);

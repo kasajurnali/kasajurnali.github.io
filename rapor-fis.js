@@ -1,7 +1,7 @@
-/* Yachting Jurnal — receipts in the reports and the names the receipts get in Google Drive.
+/* Yachting Master — receipts in the reports and the names the receipts get in Google Drive.
    Pure rules (no page, no storage, no money arithmetic): which entries have a receipt photo, the Excel sheet "Fişler"
    (one row per receipt, the picture beside it), the question "Add the receipts to the report?", the file and folder
-   names of the Drive layout "Yachting Jurnal / <boat> / <YYYY-MM Month> / Fişler" (drive-duzen.js uses them),
+   names of the Drive layout "Yachting Master Archive / <boat> / <YYYY-MM Month> / Fişler" (drive-duzen.js uses them),
    and the hand-over of a finished report to Drive (senk.js: KJSenk.raporYukle). Used by app.js and the node tests. */
 "use strict";
 (function (g) {
@@ -68,7 +68,7 @@
   const raporAyi = aylar => { const l = (aylar || []).filter(a => AY.test(a)).sort(); return l.length ? l[l.length - 1] : ""; };
   // the name of a report file in Drive: the same report (same period, same choice about receipts) replaces the earlier copy
   // tarih: for a CLOSED period the name carries the day, so an earlier report that may have gone to an auditor is never overwritten (Drive keeps old versions only 30 days)
-  const raporDriveAdi = (taban, ek, uzanti, tarih) => klasorAdi(taban, "Yachting Jurnal") + (ek ? " (" + K.t("Fiş fotoğrafları") + ")" : "") + (tarih ? " " + tarih : "") + uzanti;
+  const raporDriveAdi = (taban, ek, uzanti, tarih) => klasorAdi(taban, "Yachting Master") + (ek ? " (" + K.t("Fiş fotoğrafları") + ")" : "") + (tarih ? " " + tarih : "") + uzanti;
 
   /* ---------------- the question ---------------- */
   // no answer is preselected: the question is asked every time. n = receipt photos in the chosen period.
@@ -95,7 +95,7 @@
     const put = (r, v, st) => H.push({ r, v: v === undefined ? null : v, st: st || "", f: "" });
     const KUTU_GEN = 230, KUTU_YUK = 180, SATIR_PT = 141;
     const donem = aylar && aylar.length ? (aylar.length > 1 ? K.monthLabel(aylar[0]) + " – " + K.monthLabel(aylar[aylar.length - 1]) : K.monthLabel(aylar[0])) : "";
-    put("A1", (set && set.name) || "Yachting Jurnal", "baslik");
+    put("A1", (set && set.name) || "Yachting Master", "baslik");
     put("A2", K.t("Fiş fotoğrafları") + (donem ? " · " + donem : ""), "etiket");
     // the headers are not the ones of the month sheets ("Tarih", "Firma"): an older version that imports this file must not read the receipts sheet as entries (CT-R9)
     [K.t("EK {n}", { n: "" }).trim(), K.t("Fiş tarihi"), K.t("İşyeri"), K.t("Açıklama"), K.t("Tutar") + (K.paraSym ? " (" + K.paraSym() + ")" : ""), K.t("Fotoğraf")].map(up).forEach((x, i) => put("ABCDEF"[i] + "4", x, i === 4 ? "basliksatirsag" : "basliksatir"));
